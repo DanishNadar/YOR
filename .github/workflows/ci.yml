@@ -1,0 +1,50 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  python:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg libgl1
+      - run: pip install --index-url https://download.pytorch.org/whl/cpu torch torchvision
+      - run: pip install -e ".[geometry,face,ml,api,dev]"
+      - name: Unit and API integration tests (model inference excluded)
+        run: pytest -q
+      - name: Migrations apply cleanly and match the ORM
+        working-directory: services/api
+        env:
+          YOR_DATABASEURL: sqlite:///${{ runner.temp }}/ci.db
+        run: alembic upgrade head && alembic check
+
+  web:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci && npx tsc --noEmit
+        working-directory: packages/shared
+      - run: npm ci && npx tsc --noEmit && npx next build
+        working-directory: apps/web
+
+  mobile:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci
+        working-directory: packages/shared
+      - run: npm ci && npx tsc --noEmit && npx expo export --platform android --output-dir dist
+        working-directory: apps/mobile

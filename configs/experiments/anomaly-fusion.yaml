@@ -1,0 +1,10 @@
+# Anomaly-weighted fusion vs no anomaly handling, with 30% of images blurred
+name: anomaly-fusion
+dataset: { path: data/datasets/SceauxCastle/images }
+base: { mode: multi-image, profile: fast, objective: research }
+seeds: [0]
+variants:
+  - { name: clean-soft, overrides: { anomaly: { rejection: soft } } }
+  - { name: blur-soft, corruption: { type: motionBlur, fraction: 0.3, severity: 0.8 }, overrides: { anomaly: { rejection: soft } } }
+  - { name: blur-hard, corruption: { type: motionBlur, fraction: 0.3, severity: 0.8 }, overrides: { anomaly: { rejection: hard } } }
+  - { name: blur-off, corruption: { type: motionBlur, fraction: 0.3, severity: 0.8 }, overrides: { anomaly: { enabled: false } } }

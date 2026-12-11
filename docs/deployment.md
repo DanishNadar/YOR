@@ -1,0 +1,65 @@
+# Deployment
+
+## Settings
+
+All backend settings are environment variables with the `YOR_` prefix. Each name is the field name in `services/api/app/settings.py`, upper-cased, with no added underscores (for example `YOR_DATABASEURL`, `YOR_WORKROOT`, `YOR_JWTSECRET`).
+
+| Variable | Default | Production |
+|---|---|---|
+| `DATABASEURL` | SQLite `data/yor.db` | `postgresql+psycopg://…` |
+| `JWTSECRET` | dev value | **required**: the API refuses to start against Postgres with the default |
+| `TASKBACKEND` | `inline` (thread in the API process) | `celery` |
+| `REDISURL` | `redis://localhost:6379/0` | broker and result backend |
+| `STORAGEBACKEND` | `local` (`STORAGEROOT`) | `s3` with `S3ENDPOINT`, `S3BUCKET`, `S3ACCESSKEY`, `S3SECRETKEY` |
+| `WORKROOT` | `data/jobs` | a volume shared by the API and the workers |
+| `DATASETSROOT` | `data/datasets` | where research experiments may read data |
+| `PUBLICBASEURL` | `http://localhost:8000` | the API's public URL (used in signed local URLs) |
+| `CORSORIGINS` | localhost web and Expo | your web origin(s) |
+| `MAXUPLOADBYTES` | 20 GiB | |
+| `UPLOADCHUNKBYTES` | 8 MiB | |
+| `MAXCONCURRENTJOBSPERUSER` | 2 | |
+| `RATELIMITPERMINUTE` | 600 | |
+| `ALLOWREGISTRATION` | true | |
+
+`YOR_ALLOW_NONCOMMERCIAL=1` enables VGGT and MonST3R. Use it for research deployments only.
+
+## Docker Compose
+
+```bash
+cp .env.example .env     # fill in secrets
+docker compose up --build
+```
+
+- The services are postgres, redis, minio (plus bucket init), api (runs `alembic upgrade head` on start), worker (CPU) and web.
+- The GPU worker is `docker compose --profile gpu up worker-gpu`. It needs the NVIDIA Container Toolkit. Stop the CPU worker if every job should go to the GPU.
+- `./.models` and `./third_party` are mounted read-write. Run `scripts/install_models.py` on the host first, or exec it inside the api container.
+
+This setup was **not run on the build machine** (no Docker). Treat the first start as a smoke test.
+
+## Database migrations
+
+```bash
+cd services/api
+alembic upgrade head            # apply
+alembic revision --autogenerate -m "describe change"   # after editing app/models.py
+alembic check                   # CI: models and migrations agree
+```
+
+## Web on Vercel
+
+`apps/web/vercel.json` holds the framework, install and build commands, so the only dashboard settings are:
+
+- Root Directory: `apps/web` (keep "Include files outside the root directory" on; the build reads `packages/shared`).
+- Environment variable: `NEXT_PUBLIC_API_URL=https://<your api>`. It is baked in at build time, so redeploy after changing it. Without it the studio falls back to `http://localhost:8000`; users can still override the URL on the Settings page.
+- Add the Vercel origin (for example `https://yor.vercel.app`) to `YOR_CORSORIGINS` on the API.
+
+The backend cannot run on Vercel because jobs take minutes to hours and need GPUs and disk. Host it with Compose, Kubernetes or a VM.
+
+## Security checklist
+
+- Set a random `YOR_JWTSECRET` of at least 32 bytes.
+- Use HTTPS in front of the API and web (reverse proxy).
+- Restrict `CORSORIGINS`.
+- Keep `ALLOWREGISTRATION=false` for private deployments.
+- Use S3 bucket policies with no public access; downloads use presigned URLs only.
+- OpenMVS is AGPL. If you enable it on a network service, you must meet AGPL obligations.

@@ -1,0 +1,115 @@
+import { Canvas } from "@react-three/fiber/native";
+import { confidenceColor, provenanceColor } from "@yor/shared";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { PanResponder, Text, View } from "react-native";
+import * as THREE from "three";
+import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
+import { PLYLoader } from "three/examples/jsm/loaders/PLYLoader.js";
+import { colors } from "./ui";
+
+export type ColorMode = "vertex" | "confidence" | "provenance";
+
+// Downloads the signed URL and parses in JS; GLTFLoader lowercases custom attributes (_provenance, _confidence)
+async function loadGeometry(url: string): Promise<THREE.BufferGeometry> {
+  const response = await fetch(url);
+  if (!response.ok) throw new Error(`download failed (${response.status})`);
+  const buffer = await response.arrayBuffer();
+  if (url.split("?")[0].toLowerCase().endsWith(".ply")) return new PLYLoader().parse(buffer);
+  const gltf = await new GLTFLoader().parseAsync(buffer, "");
+  let geometry: THREE.BufferGeometry | null = null;
+  gltf.scene.traverse((object) => {
+    const mesh = object as THREE.Mesh;
+    if (!geometry && mesh.isMesh) geometry = mesh.geometry;
+  });
+  if (!geometry) throw new Error("file contains no mesh");
+  return geometry;
+}
+
+function colorize(geometry: THREE.BufferGeometry, mode: ColorMode): THREE.BufferGeometry {
+  const display = geometry.clone();
+  const count = geometry.getAttribute("position").count;
+  if (mode === "vertex") return display;
+  const source = geometry.getAttribute(mode === "confidence" ? "_confidence" : "_provenance");
+  if (!source) {
+    display.deleteAttribute("color");
+    return display;
+  }
+  const values = new Float32Array(count * 3);
+  for (let i = 0; i < count; i++) values.set(mode === "confidence" ? confidenceColor(source.getX(i)) : provenanceColor(Math.round(source.getX(i))), i * 3);
+  display.setAttribute("color", new THREE.BufferAttribute(values, 3));
+  return display;
+}
+
+export function MeshViewer({ url, colorMode, wireframe }: { url: string | null; colorMode: ColorMode; wireframe: boolean }) {
+  const [geometry, setGeometry] = useState<THREE.BufferGeometry | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const rotation = useRef({ x: -0.3, y: 0.6, zoom: 1 });
+  const [, setTick] = useState(0);
+
+  useEffect(() => {
+    let cancelled = false;
+    setGeometry(null);
+    setError(null);
+    if (!url) return;
+    loadGeometry(url)
+      .then((loaded) => {
+        if (cancelled) return;
+        loaded.computeBoundingBox();
+        if (!loaded.getAttribute("normal") && loaded.index) loaded.computeVertexNormals();
+        setGeometry(loaded);
+      })
+      .catch((caught) => !cancelled && setError((caught as Error).message));
+    return () => {
+      cancelled = true;
+    };
+  }, [url]);
+
+  const display = useMemo(() => (geometry ? colorize(geometry, colorMode) : null), [geometry, colorMode]);
+  const bounds = geometry?.boundingBox;
+  const center = bounds ? bounds.getCenter(new THREE.Vector3()) : new THREE.Vector3();
+  const radius = bounds ? Math.max(bounds.getSize(new THREE.Vector3()).length() / 2, 1e-3) : 1;
+  const hasColor = !!display?.getAttribute("color");
+
+  const responder = useMemo(
+    () =>
+      PanResponder.create({
+        onStartShouldSetPanResponder: () => true,
+        onPanResponderMove: (_, gesture) => {
+          if (gesture.numberActiveTouches === 2) rotation.current.zoom = Math.min(5, Math.max(0.2, rotation.current.zoom * (1 - gesture.vy * 0.05)));
+          else {
+            rotation.current.y += gesture.vx * 0.08;
+            rotation.current.x += gesture.vy * 0.08;
+          }
+          setTick((t) => t + 1);
+        },
+      }),
+    [],
+  );
+
+  return (
+    <View style={{ flex: 1, backgroundColor: "#101215" }} {...responder.panHandlers}>
+      {display && (
+        <Canvas camera={{ position: [0, 0, radius * 2.6], near: radius / 1000, far: radius * 100 }}>
+          <ambientLight intensity={0.55} />
+          <directionalLight position={[radius * 3, radius * 4, radius * 2]} intensity={1.1} />
+          <group rotation={[rotation.current.x, rotation.current.y, 0]} scale={rotation.current.zoom}>
+            <group position={center.clone().negate()}>
+              {display.index ? (
+                <mesh geometry={display}>
+                  <meshStandardMaterial vertexColors={hasColor} color={hasColor ? 0xffffff : 0xa9b4c2} wireframe={wireframe} side={THREE.DoubleSide} roughness={0.8} />
+                </mesh>
+              ) : (
+                <points geometry={display}>
+                  <pointsMaterial size={2} sizeAttenuation={false} vertexColors={hasColor} color={hasColor ? 0xffffff : 0x9fb3c8} />
+                </points>
+              )}
+            </group>
+          </group>
+        </Canvas>
+      )}
+      {!url && <Text style={{ color: colors.muted, textAlign: "center", marginTop: 40 }}>No geometry yet</Text>}
+      {url && !geometry && !error && <Text style={{ color: colors.muted, textAlign: "center", marginTop: 40 }}>Downloading geometry…</Text>}
+      {error && <Text style={{ color: colors.danger, textAlign: "center", marginTop: 40 }}>{error}</Text>}
+    </View>
+  );
+}

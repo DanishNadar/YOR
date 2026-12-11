@@ -1,0 +1,45 @@
+[build-system]
+requires = ["setuptools>=69"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "yor"
+version = "0.1.0"
+description = "Your Only Reconstruction"
+requires-python = ">=3.10,<3.13"
+license = { text = "Apache-2.0" }
+dependencies = [
+  "numpy>=1.26",
+  "scipy>=1.11",
+  "scikit-learn>=1.4",
+  "opencv-python-headless>=4.9",
+  "pillow>=10",
+  "trimesh>=4.0",
+  "pyyaml>=6",
+  "typer>=0.12",
+  "psutil>=5.9",
+]
+
+[project.optional-dependencies]
+geometry = ["open3d>=0.18", "pycolmap>=3.10"]
+face = ["mediapipe>=0.10", "pupil-apriltags>=1.0.4"]
+ml = ["torch>=2.2", "huggingface_hub>=0.23", "transformers>=4.40", "einops", "omegaconf", "rembg", "scikit-image"]
+api = [
+  "fastapi>=0.110", "uvicorn[standard]", "sqlalchemy>=2.0", "alembic>=1.13", "pydantic-settings>=2.2",
+  "python-multipart", "psycopg[binary]>=3.2", "pyjwt>=2.8", "bcrypt>=4.1", "boto3>=1.34", "celery>=5.3", "redis>=5.0", "httpx",
+]
+dev = ["pytest>=8", "httpx"]
+
+[project.scripts]
+yor = "yor.cli:app"
+
+[tool.setuptools.packages.find]
+include = ["yor*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+markers = [
+  "model: real pretrained-model inference (slow, needs downloaded weights)",
+  "integration: exercises multiple services or external binaries",
+]
+addopts = "-m 'not model'"

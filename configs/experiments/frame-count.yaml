@@ -1,0 +1,13 @@
+# Video sampling interval vs accuracy and cost on the synthetic orbit (ground-truth surface available)
+name: frame-count
+dataset: { path: data/synthetic/orbit/orbit.mp4 }
+reference: data/synthetic/orbit/reference_static.ply
+referenceCameras: data/synthetic/orbit/cameras.json
+thresholds: [0.02, 0.05, 0.1]
+base: { mode: video, profile: fast, objective: research }
+seeds: [0]
+variants:
+  - { name: interval-50ms, overrides: { video: { strategy: interval, intervalMs: 50 } } }
+  - { name: interval-100ms, overrides: { video: { strategy: interval, intervalMs: 100 } } }
+  - { name: interval-200ms, overrides: { video: { strategy: interval, intervalMs: 200 } } }
+  - { name: uniform-selection, overrides: { video: { strategy: interval, intervalMs: 50 }, selection: { mode: uniform, maxCount: 10 } } }

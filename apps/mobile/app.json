@@ -1,0 +1,30 @@
+{
+  "expo": {
+    "name": "YOR",
+    "slug": "yor",
+    "scheme": "yor",
+    "version": "0.1.0",
+    "orientation": "default",
+    "userInterfaceStyle": "automatic",
+    "ios": {
+      "bundleIdentifier": "org.yor.app",
+      "supportsTablet": true,
+      "infoPlist": {
+        "NSCameraUsageDescription": "YOR uses the camera to capture photos and video for 3D reconstruction.",
+        "NSPhotoLibraryUsageDescription": "YOR imports photos and videos you choose for 3D reconstruction."
+      }
+    },
+    "android": {
+      "package": "org.yor.app",
+      "permissions": ["android.permission.CAMERA"]
+    },
+    "plugins": [
+      "expo-router",
+      "expo-secure-store",
+      ["expo-camera", { "cameraPermission": "YOR uses the camera to capture photos and video for 3D reconstruction.", "recordAudioAndroid": false }],
+      ["expo-image-picker", { "photosPermission": "YOR imports photos and videos you choose for 3D reconstruction." }]
+    ],
+    "experiments": { "typedRoutes": false },
+    "extra": { "apiUrl": "http://10.0.2.2:8000" }
+  }
+}
