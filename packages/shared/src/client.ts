@@ -21,9 +21,29 @@ export class ApiError extends Error {
   }
 }
 
+// Explains why a request never reached the API, instead of the browser's bare "Failed to fetch"
+export function describeUnreachableApi(baseUrl: string): string {
+  if (!baseUrl) return "No YOR API server is configured for this site. Enter the URL of your YOR API server.";
+  const pageOrigin = typeof window !== "undefined" && window.location ? window.location.origin : null;
+  if (pageOrigin?.startsWith("https://") && baseUrl.startsWith("http://")) {
+    return `The API server ${baseUrl} uses plain HTTP, which browsers block on an HTTPS page. Serve the API over HTTPS.`;
+  }
+  const origin = pageOrigin ? ` and that YOR_CORSORIGINS on the server includes ${pageOrigin}` : "";
+  return `Could not reach the YOR API at ${baseUrl}. Check that the server is running and reachable from this device${origin}.`;
+}
+
 // Typed client generated from the FastAPI OpenAPI schema; refreshes the access token once on 401
 export function createYorClient(baseUrl: string, tokens: TokenStore) {
-  const client = createClient<paths>({ baseUrl });
+  const guardedFetch = async (input: Request) => {
+    if (!baseUrl) throw new ApiError(0, describeUnreachableApi(baseUrl));
+    try {
+      return await fetch(input);
+    } catch (caught) {
+      if (caught instanceof TypeError) throw new ApiError(0, describeUnreachableApi(baseUrl));
+      throw caught;
+    }
+  };
+  const client = createClient<paths>({ baseUrl, fetch: guardedFetch });
   let refreshing: Promise<boolean> | null = null;
 
   async function refresh(): Promise<boolean> {
@@ -55,7 +75,7 @@ export function createYorClient(baseUrl: string, tokens: TokenStore) {
       if (!(await refreshing)) return response;
       const retry = new Request(request, { headers: new Headers(request.headers) });
       retry.headers.set("Authorization", `Bearer ${tokens.getAccessToken()}`);
-      return fetch(retry);
+      return guardedFetch(retry);
     },
   };
   client.use(auth);

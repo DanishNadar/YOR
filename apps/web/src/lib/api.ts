@@ -2,7 +2,21 @@
 
 import { createYorClient, unwrap, type TokenStore } from "@yor/shared";
 
-export const apiBaseUrl = (typeof window !== "undefined" && window.localStorage.getItem("yor.apiUrl")) || process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
+// A production build without NEXT_PUBLIC_API_URL has no default: localhost would point at the visitor's own machine
+const buildApiUrl = process.env.NEXT_PUBLIC_API_URL || (process.env.NODE_ENV === "development" ? "http://localhost:8000" : "");
+
+export const apiBaseUrl = (typeof window !== "undefined" && window.localStorage.getItem("yor.apiUrl")) || buildApiUrl;
+
+export function normalizeApiUrl(url: string): string {
+  return url.trim().replace(/\/+$/, "");
+}
+
+// Stores an API URL override for this browser; an empty value falls back to the build-time URL
+export function saveApiUrl(url: string) {
+  const normalized = normalizeApiUrl(url);
+  if (normalized && normalized !== buildApiUrl) window.localStorage.setItem("yor.apiUrl", normalized);
+  else window.localStorage.removeItem("yor.apiUrl");
+}
 
 export const tokenStore: TokenStore = {
   getAccessToken: () => (typeof window === "undefined" ? null : window.localStorage.getItem("yor.access")),

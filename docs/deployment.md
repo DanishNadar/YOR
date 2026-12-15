@@ -50,7 +50,7 @@ alembic check                   # CI: models and migrations agree
 `apps/web/vercel.json` holds the framework, install and build commands, so the only dashboard settings are:
 
 - Root Directory: `apps/web` (keep "Include files outside the root directory" on; the build reads `packages/shared`).
-- Environment variable: `NEXT_PUBLIC_API_URL=https://<your api>`. It is baked in at build time, so redeploy after changing it. Without it the studio falls back to `http://localhost:8000`; users can still override the URL on the Settings page.
+- Environment variable: `NEXT_PUBLIC_API_URL=https://<your api>`. It is baked in at build time, so redeploy after changing it. Without it a production build has no API URL; the login page then asks for one. Users can override the URL on the login page or in Settings (stored per browser).
 - Add the Vercel origin (for example `https://yor.vercel.app`) to `YOR_CORSORIGINS` on the API.
 
 The backend cannot run on Vercel because jobs take minutes to hours and need GPUs and disk. Host it with Compose, Kubernetes or a VM.

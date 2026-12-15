@@ -61,7 +61,8 @@ The verification machine is Windows 11 on ARM64 (Snapdragon X Elite, 12 cores, 3
 | Mobile app (Expo SDK 58, Expo Router) | IMPLEMENTED_UNVERIFIED | `tsc`, `expo-doctor` (20/20) and `expo export` for Android and iOS (Hermes bundle) pass. Not run on a device or emulator. |
 | Android APK | BLOCKED | No Java/Android SDK here. Use `eas build -p android --profile preview` (needs an Expo account). |
 | iOS build | BLOCKED | Needs macOS/Xcode or EAS with an Apple developer account. |
-| Vercel deployment of the web app | IMPLEMENTED_UNVERIFIED | `next build` output is standard; not deployed. |
+| Vercel deployment of the web app | VERIFIED (frontend only) | Live at https://yor-silk.vercel.app. On 2026-12-14 the deployed bundle was found calling `http://localhost:8000`: `NEXT_PUBLIC_API_URL` was unset and no backend is deployed, so registration failed with "Failed to fetch". Production builds no longer fall back to localhost; the login page takes the API server URL, and unreachable-API errors name the cause (no URL, HTTP from HTTPS, unreachable or CORS). |
+| Production backend | BLOCKED | No publicly reachable API exists. Needs a host choice and credentials (see docs/deployment.md). Verified locally on 2026-12-14: CORS preflight, register (201) and login against `uvicorn` with `YOR_CORSORIGINS=https://yor-silk.vercel.app`. |
 
 ## Test run (2026-12-09)
 

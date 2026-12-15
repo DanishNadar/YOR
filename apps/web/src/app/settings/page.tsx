@@ -5,7 +5,7 @@ import { unwrap } from "@yor/shared";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { PageHeader } from "@/components/shell";
-import { api, apiBaseUrl, tokenStore } from "@/lib/api";
+import { api, apiBaseUrl, saveApiUrl, tokenStore } from "@/lib/api";
 
 export default function SettingsPage() {
   const router = useRouter();
@@ -30,8 +30,8 @@ export default function SettingsPage() {
     router.replace("/login");
   }
 
-  function saveApiUrl() {
-    window.localStorage.setItem("yor.apiUrl", apiUrl.replace(/\/$/, ""));
+  function saveServer() {
+    saveApiUrl(apiUrl);
     window.location.reload();
   }
 
@@ -72,7 +72,7 @@ export default function SettingsPage() {
           <div className="panel-header">API endpoint</div>
           <div className="flex gap-2 p-3">
             <input className="input mono" value={apiUrl} onChange={(e) => setApiUrl(e.target.value)} />
-            <button className="btn" onClick={saveApiUrl}>Save</button>
+            <button className="btn" onClick={saveServer}>Save</button>
           </div>
         </div>
       </div>
