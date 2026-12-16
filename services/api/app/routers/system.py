@@ -27,7 +27,7 @@ def health() -> dict:
 def dependencyHealth(db: Session = Depends(getDb)) -> dict:
     import importlib.util
 
-    from yor.models.registry import cudaAvailable
+    from yor.models.registry import cudaAvailable, workerCapabilities
 
     checks = {}
     try:
@@ -48,8 +48,16 @@ def dependencyHealth(db: Session = Depends(getDb)) -> dict:
             checks["redis"] = "ok"
         except Exception as error:
             checks["redis"] = f"error: {error}"
-    checks["ffmpeg"] = "ok" if shutil.which("ffmpeg") and shutil.which("ffprobe") else "missing"
     checks["cuda"] = "available" if cudaAvailable() else "not available (CPU inference only)"
+    worker = workerCapabilities()
+    if worker is not None:
+        # Models run in the job sandbox, not in this process: report what the worker snapshot probed
+        checks["worker"] = "Vercel Sandbox snapshot"
+        checks["ffmpeg"] = "ok" if worker.get("ffmpeg") else "missing"
+        for module, present in worker.get("modules", {}).items():
+            checks[module] = "ok" if present else "missing"
+        return checks
+    checks["ffmpeg"] = "ok" if shutil.which("ffmpeg") and shutil.which("ffprobe") else "missing"
     for module in ("torch", "pycolmap", "open3d", "mediapipe", "cv2"):
         checks[module] = "ok" if importlib.util.find_spec(module) else "missing"
     return checks
