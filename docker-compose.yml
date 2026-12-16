@@ -1,4 +1,4 @@
-# Self-hosted stack. CPU worker by default; `docker compose --profile gpu up` adds the CUDA worker (stop `worker` to route all jobs to it).
+﻿# Self-hosted stack. CPU worker by default; `docker compose --profile gpu up` adds the CUDA worker (stop `worker` to route all jobs to it).
 x-backend: &backend
   build:
     context: .
@@ -41,7 +41,7 @@ services:
     image: redis:7-alpine
 
   minio:
-    image: minio/minio:latest
+    image: pgsty/silo:RELEASE.2026-12-07T07-00-00Z
     command: server /data --console-address ":9001"
     environment:
       MINIO_ROOT_USER: ${MINIO_ROOT_USER:-yor}
@@ -50,7 +50,7 @@ services:
     ports: ["9000:9000", "9001:9001"]
 
   minio-init:
-    image: minio/mc:latest
+    image: pgsty/silo:RELEASE.2026-12-07T07-00-00Z
     depends_on: [minio]
     environment:
       MINIO_ROOT_USER: ${MINIO_ROOT_USER:-yor}
@@ -93,3 +93,4 @@ volumes:
   pgdata:
   miniodata:
   jobdata:
+
