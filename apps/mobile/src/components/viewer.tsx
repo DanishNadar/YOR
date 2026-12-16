@@ -17,9 +17,11 @@ async function loadGeometry(url: string): Promise<THREE.BufferGeometry> {
   if (url.split("?")[0].toLowerCase().endsWith(".ply")) return new PLYLoader().parse(buffer);
   const gltf = await new GLTFLoader().parseAsync(buffer, "");
   let geometry: THREE.BufferGeometry | null = null;
+  // The node transform turns reconstruction frames (y-down camera, z-up object) upright
+  gltf.scene.updateMatrixWorld(true);
   gltf.scene.traverse((object) => {
     const mesh = object as THREE.Mesh;
-    if (!geometry && mesh.isMesh) geometry = mesh.geometry;
+    if (!geometry && mesh.isMesh) geometry = mesh.geometry.clone().applyMatrix4(mesh.matrixWorld);
   });
   if (!geometry) throw new Error("file contains no mesh");
   return geometry;

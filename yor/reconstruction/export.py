@@ -8,6 +8,26 @@ import numpy as np
 from yor.core.representation import GeometryBundle
 
 meshFormats = ("glb", "gltf", "obj", "ply", "stl", "3mf")
+# (up, capture viewing direction, capture position) of each frame; OpenCV camera frames are y-down, z-forward
+frameViews = {"camera-opencv": ((0, -1, 0), (0, 0, 1), (0, 0, 0)), "sfm": ((0, -1, 0), (0, 0, 1), None), "triposr-object": ((0, 0, 1), (-1, 0, 0), None)}
+
+
+# Rotation into glTF's convention (+y up, the capture camera looking down -z) and the capture position, for viewers and exports
+def viewOrientation(bundle: GeometryBundle) -> dict | None:
+    default = frameViews.get(bundle.coordinateFrame, (None, None, None))
+    up = bundle.metadata.get("viewUp") or default[0]
+    forward = bundle.metadata.get("viewForward") or default[1]
+    if up is None or forward is None:
+        return None
+    up = np.asarray(up, float) / np.linalg.norm(up)
+    back = -np.asarray(forward, float)
+    back -= up * (back @ up)
+    if np.linalg.norm(back) < 1e-6:
+        return None
+    back /= np.linalg.norm(back)
+    rotation = np.stack([np.cross(up, back), up, back])
+    origin = bundle.metadata.get("viewOrigin") or bundle.metadata.get("inputCameraPosition") or default[2]
+    return {"rotation": rotation.tolist(), "origin": None if origin is None else [float(v) for v in origin]}
 
 
 def toTrimesh(bundle: GeometryBundle):
@@ -29,6 +49,7 @@ def exportMesh(bundle: GeometryBundle, basePath: Path, formats: list[str]) -> li
     basePath = Path(basePath)
     basePath.parent.mkdir(parents=True, exist_ok=True)
     mesh = toTrimesh(bundle)
+    orientation = viewOrientation(bundle)
     written = []
     for fileFormat in formats:
         if fileFormat not in meshFormats:
@@ -39,6 +60,19 @@ def exportMesh(bundle: GeometryBundle, basePath: Path, formats: list[str]) -> li
             plain = mesh.copy()
             plain.vertex_attributes = {}
             plain.export(path)
+        elif fileFormat in ("glb", "gltf") and orientation is not None:
+            import trimesh
+
+            # Vertices stay in the reconstruction frame; the node transform makes external tools show it upright
+            transform = np.eye(4)
+            transform[:3, :3] = orientation["rotation"]
+            scene = trimesh.Scene()
+            scene.add_geometry(mesh, node_name="reconstruction", transform=transform)
+            if fileFormat == "glb":
+                path.write_bytes(scene.export(file_type="glb"))
+            else:
+                for name, data in scene.export(file_type="gltf").items():
+                    (path.parent / (path.name if name == "model.gltf" else name)).write_bytes(data)
         elif fileFormat == "gltf":
             files = mesh.export(file_type="gltf")
             for name, data in files.items():
@@ -51,7 +85,7 @@ def exportMesh(bundle: GeometryBundle, basePath: Path, formats: list[str]) -> li
             mesh.export(path)
         written.append(path)
     sidecar = basePath.with_suffix(".geometry.json")
-    sidecar.write_text(json.dumps({**bundle.summary(), "metadata": {k: v for k, v in bundle.metadata.items() if isinstance(v, (str, int, float, bool, list, dict, type(None)))}}, indent=2, default=float))
+    sidecar.write_text(json.dumps({**bundle.summary(), "coordinateFrame": bundle.coordinateFrame, "view": orientation, "metadata": {k: v for k, v in bundle.metadata.items() if isinstance(v, (str, int, float, bool, list, dict, type(None)))}}, indent=2, default=float))
     written.append(sidecar)
     return written
 

@@ -18,8 +18,15 @@ export interface CameraMarker {
   anomaly?: number;
 }
 
+// Rotation into +y-up with the capture camera looking down -z, and where that camera was (mesh sidecar "view")
+export interface ViewOrientation {
+  rotation: number[][];
+  origin: number[] | null;
+}
+
 export interface ViewerProps {
   meshUrl: string | null;
+  view: ViewOrientation | null;
   pointCloudUrl: string | null;
   compareUrl: string | null;
   colorMode: ColorMode;
@@ -53,12 +60,10 @@ async function loadGeometry(url: string): Promise<THREE.BufferGeometry> {
   if (url.split("?")[0].toLowerCase().endsWith(".ply")) return new PLYLoader().loadAsync(url);
   const gltf = await new GLTFLoader().loadAsync(url);
   let found: THREE.BufferGeometry | null = null;
+  // Geometry stays in the reconstruction frame so camera frustums line up; the viewer applies the sidecar orientation itself
   gltf.scene.traverse((object) => {
     const mesh = object as THREE.Mesh;
-    if (!found && mesh.isMesh) {
-      found = mesh.geometry.clone();
-      found.applyMatrix4(mesh.matrixWorld);
-    }
+    if (!found && mesh.isMesh) found = mesh.geometry.clone();
   });
   if (!found) throw new Error("GLB contains no mesh");
   return found;
@@ -200,17 +205,32 @@ export function Viewer(props: ViewerProps) {
   }, [picks]);
 
   const bounds = geometry?.boundingBox ?? null;
-  const center = bounds ? bounds.getCenter(new THREE.Vector3()) : new THREE.Vector3();
-  const radius = bounds ? Math.max(bounds.getSize(new THREE.Vector3()).length() / 2, 1e-3) : 1;
+  const orientation = useMemo(() => {
+    const matrix = new THREE.Matrix4();
+    const r = props.view?.rotation;
+    if (r) matrix.set(r[0][0], r[0][1], r[0][2], 0, r[1][0], r[1][1], r[1][2], 0, r[2][0], r[2][1], r[2][2], 0, 0, 0, 0, 1);
+    return matrix;
+  }, [props.view]);
+  const orientedBounds = bounds ? bounds.clone().applyMatrix4(orientation) : null;
+  const center = orientedBounds ? orientedBounds.getCenter(new THREE.Vector3()) : new THREE.Vector3();
+  const radius = orientedBounds ? Math.max(orientedBounds.getSize(new THREE.Vector3()).length() / 2, 1e-3) : 1;
+  // Open on the capture viewpoint when it is known: from the centre toward where the photo was taken
+  const startPosition = useMemo<[number, number, number]>(() => {
+    if (!props.view) return [radius * 2, radius * 1.2, radius * 2];
+    const toCapture = props.view.origin ? new THREE.Vector3(...(props.view.origin as [number, number, number])).applyMatrix4(orientation).sub(center) : new THREE.Vector3();
+    const direction = toCapture.length() > radius * 1e-3 ? toCapture.normalize() : new THREE.Vector3(0, 0.15, 1).normalize();
+    return direction.multiplyScalar(radius * 2.4).toArray() as [number, number, number];
+  }, [props.view, orientation, center, radius]);
 
   return (
     <div className="relative h-full w-full">
-      <Canvas camera={{ position: [radius * 2, radius * 1.2, radius * 2], near: radius / 1000, far: radius * 100 }} key={props.meshUrl ?? props.pointCloudUrl ?? "empty"}>
+      <Canvas camera={{ position: startPosition, near: radius / 1000, far: radius * 100 }} key={`${props.meshUrl ?? props.pointCloudUrl ?? "empty"}-${props.view ? "oriented" : "raw"}`}>
         <color attach="background" args={["#101215"]} />
         <ambientLight intensity={0.55} />
         <directionalLight position={[radius * 3, radius * 4, radius * 2]} intensity={1.1} />
         <directionalLight position={[-radius * 3, -radius, -radius * 2]} intensity={0.35} />
         <group position={center.clone().negate()}>
+          <group matrix={orientation} matrixAutoUpdate={false}>
           {geometry && <MeshLayer geometry={geometry} props={props} onPick={(point) => setPicks((current) => (current.length >= 2 ? [point] : [...current, point]))} />}
           {compare.geometry && (
             <mesh geometry={compare.geometry}>
@@ -219,6 +239,9 @@ export function Viewer(props: ViewerProps) {
           )}
           {props.showBounds && bounds && <box3Helper args={[bounds, new THREE.Color("#5b6370")]} />}
           {props.showCameras && props.cameras.length > 0 && <CameraFrustums cameras={props.cameras} highlight={props.highlightCamera} scale={radius * 0.08} />}
+          </group>
+        </group>
+        <group>
           {picks.map((point, index) => (
             <mesh key={index} position={point}>
               <sphereGeometry args={[radius * 0.01, 12, 12]} />

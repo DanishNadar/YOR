@@ -8,7 +8,7 @@ import { useParams } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 import { StatusTag } from "@/components/shell";
 import { AnomalyTimeline, type FrameScore } from "@/components/studio/timeline";
-import type { CameraMarker, ColorMode, MeshInfo } from "@/components/studio/viewer";
+import type { CameraMarker, ColorMode, MeshInfo, ViewOrientation } from "@/components/studio/viewer";
 import { api, apiBaseUrl, fetchJobJson, formatBytes, formatSeconds, tokenStore } from "@/lib/api";
 
 const Viewer = dynamic(() => import("@/components/studio/viewer").then((m) => m.Viewer), { ssr: false });
@@ -36,6 +36,7 @@ interface MeshSidecar {
   scaleSource: string | null;
   provenance: Record<string, number>;
   metadata: { cameraScale?: number };
+  view?: ViewOrientation | null;
 }
 
 type ExportFormat = Schemas["ExportRequest"]["format"];
@@ -211,6 +212,7 @@ export default function StudioPage() {
           <div className="relative min-h-0 flex-1">
             <Viewer
               meshUrl={meshUrl}
+              view={meshUrl ? (sidecar.data?.view ?? null) : null}
               pointCloudUrl={meshUrl ? null : pointCloudUrl}
               compareUrl={compareUrl}
               colorMode={colorMode}

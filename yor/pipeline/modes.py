@@ -14,6 +14,7 @@ from yor.core.representation import GeometryBundle, Provenance, Units
 from yor.pipeline.context import JobContext, StageError
 from yor.pipeline.observations import analyzeObservations, prepareImages, regionalReliability, scoreAnomalies, selectObservations, validateAndPreserve
 from yor.reconstruction.export import exportMesh, exportPointCloud
+from yor.reconstruction.pointmap import concatenateMeshes, gridMeshFromPointMap, occludedBackgroundLayer
 
 
 def exportStage(ctx: JobContext, mesh: GeometryBundle, name: str, formats: list[str], stage: str = "export") -> list[str]:
@@ -154,34 +155,18 @@ def runScene(ctx: JobContext, inputs: list[Path]) -> dict:
         exportPointCloud(scene.points, ctx.path("pointclouds", "scene.ply"))
         mesh = gridMeshFromPointMap(scene.depth, scene.points, scene.mask)
         mesh.save(ctx.path("meshes", "scene_surface.npz"))
+        layer = occludedBackgroundLayer(scene.depth, scene.mask, image, scene.intrinsics, mesh)
+        if layer is not None:
+            concatenateMeshes(mesh, layer, {"completion": "background behind occluders is INTERPOLATED (layered depth), not observed"}).save(ctx.path("meshes", "scene_surface_completed.npz"))
         for kind, path in [("depth", ctx.workDir / "depth" / "depth.npz"), ("depth-preview", ctx.workDir / "depth" / "depth_preview.png"), ("pointcloud", ctx.workDir / "pointclouds" / "scene.ply"), ("calibration", ctx.workDir / "calibration" / "intrinsics.json")]:
             ctx.addArtifact(kind, path, "depth")
-        return {"timings": scene.timings, "points": scene.points.count, "meshFaces": int(len(mesh.faces)), "note": "visible surfaces only; occluded geometry is not inferred"}
+        return {"timings": scene.timings, "points": scene.points.count, "meshFaces": int(len(mesh.faces)), "occludedLayerFaces": int(len(layer.faces)) if layer is not None else 0, "note": "scene_surface holds visible surfaces only; scene_surface_completed adds the background behind occluders, labelled INTERPOLATED"}
 
     result = ctx.runStage("depth", depth)
-    mesh = GeometryBundle.load(ctx.workDir / "meshes" / "scene_surface.npz")
-    exports = ctx.runStage("export", lambda: {"scene_surface": exportStage(ctx, mesh, "scene_surface", [f for f in ctx.config["export"]["formats"] if f in ("glb", "ply", "obj")] or ["glb"])})
+    formats = [f for f in ctx.config["export"]["formats"] if f in ("glb", "ply", "obj")] or ["glb"]
+    variants = [name for name in ("scene_surface_completed", "scene_surface") if (ctx.workDir / "meshes" / f"{name}.npz").exists()]
+    exports = ctx.runStage("export", lambda: {name: exportStage(ctx, GeometryBundle.load(ctx.workDir / "meshes" / f"{name}.npz"), name, formats) for name in variants})
     return {"depth": result, "exports": exports}
-
-
-# Triangulates the pixel grid, dropping triangles across depth discontinuities; deliberately not watertight
-def gridMeshFromPointMap(depth: np.ndarray, points: GeometryBundle, mask: np.ndarray, step: int = 2, maxRelativeJump: float = 0.04) -> GeometryBundle:
-    height, width = depth.shape
-    indexMap = -np.ones((height, width), np.int64)
-    indexMap[mask] = np.arange(mask.sum())
-    sub = indexMap[::step, ::step]
-    subDepth = np.where(mask, depth, np.nan)[::step, ::step]
-    a, b, c, d = sub[:-1, :-1], sub[:-1, 1:], sub[1:, :-1], sub[1:, 1:]
-    da, db, dc, dd = subDepth[:-1, :-1], subDepth[:-1, 1:], subDepth[1:, :-1], subDepth[1:, 1:]
-    stack = np.stack([da, db, dc, dd])
-    spread = (np.nanmax(stack, 0) - np.nanmin(stack, 0)) / np.nanmin(stack, 0)
-    valid = (a >= 0) & (b >= 0) & (c >= 0) & (d >= 0) & (spread < maxRelativeJump)
-    faces = np.concatenate([np.stack([a[valid], c[valid], b[valid]], 1), np.stack([b[valid], c[valid], d[valid]], 1)])
-    used = np.unique(faces)
-    remap = -np.ones(points.count, np.int64)
-    remap[used] = np.arange(len(used))
-    mesh = GeometryBundle(points.positions[used], remap[faces], {k: v[used] for k, v in points.attributes.items()}, points.coordinateFrame, points.units, points.metricCalibrated, points.scaleSource, list(points.modelRegistry), {**points.metadata, "surface": "pointmap grid, discontinuities removed"})
-    return mesh
 
 
 def multiViewCore(ctx: JobContext, frameNames: list[str], ordered: bool, faceMode: bool = False) -> dict:
@@ -243,6 +228,12 @@ def multiViewCore(ctx: JobContext, frameNames: list[str], ordered: bool, faceMod
             mesh.units, mesh.metricCalibrated, mesh.scaleSource = Units.MILLIMETER, True, fiducial["source"]
             # cameras.json stays in SfM units; viewers multiply camera centres by this factor
             mesh.metadata["cameraScale"] = float(fiducial["scale"])
+        # Upright display: the SfM gauge is arbitrary, so "up" is the mean camera up and the first keyframe is the default viewpoint
+        cameras = json.loads((ctx.workDir / "poses" / "cameras.json").read_text())
+        if cameras:
+            rotations = np.array([c["rotation"] for c in cameras.values()])
+            first = cameras[min(cameras, key=lambda n: selected.index(n) if n in selected else len(selected))]
+            mesh.metadata.update(viewUp=(-rotations[:, 1].mean(0)).tolist(), viewForward=rotations[:, 2].mean(0).tolist(), viewOrigin=(np.array(first["center"]) * mesh.metadata.get("cameraScale", 1.0)).tolist())
         mesh.save(ctx.path("meshes", "dense_raw.npz"))
         for depthFile in sorted((ctx.workDir / "dense" / "depth").glob("*.npz")):
             ctx.addArtifact("depth", depthFile, "reconstruction")
