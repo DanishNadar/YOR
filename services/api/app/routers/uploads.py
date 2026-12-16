@@ -156,31 +156,40 @@ def probeMedia(path: Path, kind: str) -> dict:
     return {"width": info.width, "height": info.height, "durationMs": info.durationMs}
 
 
-# Videos in object storage are probed over a presigned URL, so the API never holds a whole video on disk
-def probeStoredVideo(url: str) -> dict:
+# The serverless API has no ffprobe, so videos spooled from object storage are probed with OpenCV
+def probeVideoWithOpenCv(path: Path) -> dict:
     import cv2
 
-    capture = cv2.VideoCapture(url)
+    capture = cv2.VideoCapture(str(path))
     try:
         if not capture.isOpened():
             raise ValueError("video stream could not be opened")
         width, height = int(capture.get(cv2.CAP_PROP_FRAME_WIDTH)), int(capture.get(cv2.CAP_PROP_FRAME_HEIGHT))
         fps, frames = capture.get(cv2.CAP_PROP_FPS), capture.get(cv2.CAP_PROP_FRAME_COUNT)
-        if width <= 0 or height <= 0:
+        if width <= 0 or height <= 0 or not capture.read()[0]:
             raise ValueError("video has no decodable frames")
         return {"width": width, "height": height, "durationMs": frames / fps * 1000.0 if fps > 0 and frames > 0 else None}
     finally:
         capture.release()
 
 
-def probeStored(key: str, kind: str, filename: str) -> dict:
+# Reads the stored object once: hashes it and probes it from a local copy
+def hashAndProbe(key: str, kind: str, filename: str) -> tuple[str, dict]:
     storage = getStorage()
+    digest = hashlib.sha256()
     if isinstance(storage, LocalStorage):
-        return probeMedia(storage.resolve(key), kind)
-    if kind == "video":
-        return probeStoredVideo(storage.signedUrl(key))
+        path = storage.resolve(key)
+        with path.open("rb") as handle:
+            while chunk := handle.read(1 << 20):
+                digest.update(chunk)
+        return digest.hexdigest(), probeMedia(path, kind)
     with tempfile.TemporaryDirectory() as directory:
-        return probeMedia(storage.getFile(key, Path(directory) / filename), kind)
+        path = Path(directory) / PurePosixPath(filename).name
+        with contextlib.closing(storage.openStream(key)) as stream, path.open("wb") as handle:
+            while chunk := stream.read(1 << 20):
+                digest.update(chunk)
+                handle.write(chunk)
+        return digest.hexdigest(), probeMedia(path, kind) if kind == "image" else probeVideoWithOpenCv(path)
 
 
 @router.post("/{uploadId}/complete", response_model=ObservationOut)
@@ -206,15 +215,11 @@ def completeUpload(uploadId: str, db: Session = Depends(getDb), user: User = Dep
     if sniffKind(storage.readRange(key, 0, 16)) != allowedTypes[upload.contentType]:
         raise reject(status.HTTP_415_UNSUPPORTED_MEDIA_TYPE, f"file content does not match {upload.contentType}")
     kind = allowedTypes[upload.contentType]
-    digest = hashlib.sha256()
-    with contextlib.closing(storage.openStream(key)) as handle:
-        while chunk := handle.read(1 << 20):
-            digest.update(chunk)
     try:
-        media = probeStored(key, kind, upload.filename)
+        sha256, media = hashAndProbe(key, kind, upload.filename)
     except (subprocess.CalledProcessError, OSError, ValueError, IndexError) as error:
         raise reject(status.HTTP_422_UNPROCESSABLE_ENTITY, f"media could not be decoded: {error}") from error
-    observation = Observation(captureSessionId=upload.captureSessionId, kind=kind, filename=upload.filename, storageKey=key, contentType=upload.contentType, sizeBytes=upload.totalBytes, sha256=digest.hexdigest(), sensorMetadata=upload.sensorMetadata, **media)
+    observation = Observation(captureSessionId=upload.captureSessionId, kind=kind, filename=upload.filename, storageKey=key, contentType=upload.contentType, sizeBytes=upload.totalBytes, sha256=sha256, sensorMetadata=upload.sensorMetadata, **media)
     upload.status = "complete"
     db.add(observation)
     db.commit()
