@@ -55,6 +55,23 @@ alembic check                   # CI: models and migrations agree
 
 The backend cannot run on Vercel because jobs take minutes to hours and need GPUs and disk. Host it with Compose, Kubernetes or a VM.
 
+Project settings that must stay as they are (both were wrong once and broke the build): Framework Preset **Next.js** (not FastAPI) and **Include files outside the root directory: on**.
+
+### Serving the API from this machine
+
+`scripts/serve_public.ps1` runs the API (SQLite, in-process worker, installed models) behind a Cloudflare quick tunnel, sets `NEXT_PUBLIC_API_URL` on the Vercel project to the tunnel URL and starts a production rebuild.
+
+```powershell
+winget install --id Cloudflare.cloudflared -e      # once
+vercel login                                        # once; the repo root must be linked (vercel link --project yor)
+powershell -ExecutionPolicy Bypass -File scripts\serve_public.ps1
+```
+
+- `services/api/.env` (git-ignored) must set `YOR_JWTSECRET`. The script sets `YOR_PUBLICBASEURL` and `YOR_CORSORIGINS` itself.
+- The quick-tunnel URL changes on every start, so each start triggers a rebuild (about 30 s). The login page's API server field also accepts the new URL without waiting for the rebuild.
+- The API is reachable from the internet while the script runs, and `YOR_ALLOWREGISTRATION=true` lets anyone register and queue jobs on this machine. Set it to `false` in `services/api/.env` once your account exists.
+- For a URL that does not change, use a named Cloudflare tunnel on your own domain, or host the backend with Compose on a VM.
+
 ## Security checklist
 
 - Set a random `YOR_JWTSECRET` of at least 32 bytes.
