@@ -94,6 +94,8 @@ def datasetPath(relative: str) -> Path:
 
 @router.post("/experiments", status_code=202)
 def createExperiment(body: ExperimentCreate, db: Session = Depends(getDb), user: User = Depends(currentUser)) -> dict:
+    if getSettings().taskBackend == "sandbox":
+        raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, "research experiments read datasets from the worker's disk; run them on a self-hosted worker (yor benchmark) instead of Vercel Sandbox")
     config = dict(body.config)
     if not isinstance(config.get("dataset"), dict) or not config.get("variants"):
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "config needs dataset.path and at least one variant")

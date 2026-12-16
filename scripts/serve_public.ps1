@@ -7,9 +7,12 @@ $repoRoot = Split-Path -Parent $PSScriptRoot
 $python = Join-Path $repoRoot ".venv\Scripts\python.exe"
 $apiDir = Join-Path $repoRoot "services\api"
 
-if (-not (Get-Command cloudflared -ErrorAction SilentlyContinue)) {
-    throw "cloudflared is not on PATH. Install it with: winget install --id Cloudflare.cloudflared -e"
+# A terminal opened before the winget install still has the old PATH, so also check the install folders
+$cloudflared = (Get-Command cloudflared -ErrorAction SilentlyContinue).Source
+if (-not $cloudflared) {
+    $cloudflared = @("${env:ProgramFiles(x86)}\cloudflared\cloudflared.exe", "$env:ProgramFiles\cloudflared\cloudflared.exe") | Where-Object { Test-Path $_ } | Select-Object -First 1
 }
+if (-not $cloudflared) { throw "cloudflared was not found. Install it with: winget install --id Cloudflare.cloudflared -e" }
 if (-not (Test-Path (Join-Path $apiDir ".env"))) {
     throw "services\api\.env is missing. It must set YOR_JWTSECRET (python -c `"import secrets;print(secrets.token_urlsafe(48))`")."
 }
@@ -17,7 +20,7 @@ if (-not (Test-Path (Join-Path $apiDir ".env"))) {
 # Start the tunnel first: the API needs its public URL for signed download links
 $tunnelLog = Join-Path $env:TEMP "yor-tunnel.log"
 Remove-Item $tunnelLog -ErrorAction SilentlyContinue
-$tunnel = Start-Process cloudflared -ArgumentList "tunnel", "--no-autoupdate", "--url", "http://localhost:$Port" -RedirectStandardError $tunnelLog -PassThru -WindowStyle Hidden
+$tunnel = Start-Process $cloudflared -ArgumentList "tunnel", "--no-autoupdate", "--url", "http://localhost:$Port" -RedirectStandardError $tunnelLog -PassThru -WindowStyle Hidden
 $publicUrl = $null
 for ($i = 0; $i -lt 60 -and -not $publicUrl; $i++) {
     Start-Sleep -Seconds 1

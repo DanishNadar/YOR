@@ -55,14 +55,23 @@ export async function resumableUpload(options: ResumableUploadOptions) {
     for (let attempt = 0; ; attempt++) {
       if (options.signal?.aborted) throw new DOMException("upload aborted", "AbortError");
       try {
-        const response = await fetch(`${options.baseUrl}/uploads/${upload.id}/parts/${part}`, {
-          method: "PUT",
-          headers: { Authorization: `Bearer ${options.accessToken()}`, "Content-Type": "application/octet-stream" },
-          body: body as BodyInit,
-          signal: options.signal,
-        });
-        if (!response.ok) throw new Error(`part ${part} failed with ${response.status}: ${await response.text()}`);
-        upload = await response.json();
+        const path = { uploadId: upload.id, partNumber: part };
+        if (upload.directUpload) {
+          // The part goes straight to object storage; the API then checks the stored size before counting it
+          const { url } = unwrap(await client.POST("/uploads/{uploadId}/parts/{partNumber}/url", { params: { path } })) as { url: string };
+          const stored = await fetch(url, { method: "PUT", body: body as BodyInit, signal: options.signal });
+          if (!stored.ok) throw new Error(`part ${part} was refused by storage with ${stored.status}: ${await stored.text()}`);
+          upload = unwrap(await client.POST("/uploads/{uploadId}/parts/{partNumber}/confirm", { params: { path } }));
+        } else {
+          const response = await fetch(`${options.baseUrl}/uploads/${upload.id}/parts/${part}`, {
+            method: "PUT",
+            headers: { Authorization: `Bearer ${options.accessToken()}`, "Content-Type": "application/octet-stream" },
+            body: body as BodyInit,
+            signal: options.signal,
+          });
+          if (!response.ok) throw new Error(`part ${part} failed with ${response.status}: ${await response.text()}`);
+          upload = await response.json();
+        }
         break;
       } catch (error) {
         if ((error as Error).name === "AbortError" || attempt >= (options.maxRetries ?? 4)) throw error;

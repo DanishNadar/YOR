@@ -111,6 +111,8 @@ class UploadOut(OrmModel):
     chunkBytes: int
     receivedParts: list[int]
     status: str
+    # True when parts go straight to object storage (POST .../parts/{n}/url, PUT there, then .../confirm)
+    directUpload: bool = False
 
 
 class ReconstructionCreate(BaseModel):

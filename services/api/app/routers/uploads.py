@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import contextlib
 import hashlib
 import subprocess
 import tempfile
@@ -13,7 +14,7 @@ from app.models import CaptureSession, Observation, Upload, User
 from app.schemas import ObservationOut, UploadCreate, UploadOut
 from app.security import currentUser, ownedProject
 from app.settings import getSettings
-from app.storage import getStorage
+from app.storage import LocalStorage, getStorage
 
 router = APIRouter(prefix="/uploads", tags=["uploads"])
 
@@ -49,8 +50,19 @@ def ownedUpload(uploadId: str, user: User, db: Session) -> Upload:
     return upload
 
 
+def uploadOut(upload: Upload) -> UploadOut:
+    return UploadOut.model_validate(upload).model_copy(update={"directUpload": "uploadId" in (upload.backendState or {})})
+
+
+def expectedPartSize(upload: Upload, partNumber: int) -> int:
+    expectedParts = -(-upload.totalBytes // upload.chunkBytes)
+    if not 1 <= partNumber <= expectedParts:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, f"part number must be in 1..{expectedParts}")
+    return upload.chunkBytes if partNumber < expectedParts else upload.totalBytes - upload.chunkBytes * (expectedParts - 1)
+
+
 @router.post("", response_model=UploadOut, status_code=201)
-def createUpload(body: UploadCreate, db: Session = Depends(getDb), user: User = Depends(currentUser)) -> Upload:
+def createUpload(body: UploadCreate, db: Session = Depends(getDb), user: User = Depends(currentUser)) -> UploadOut:
     settings = getSettings()
     capture = db.get(CaptureSession, body.captureSessionId)
     if capture is None:
@@ -66,17 +78,44 @@ def createUpload(body: UploadCreate, db: Session = Depends(getDb), user: User = 
     key = f"users/{user.id}/projects/{capture.projectId}/observations/{upload.id}_{upload.filename}"
     upload.backendState = {**getStorage().startMultipart(key, body.contentType), "parts": []}
     db.commit()
-    return upload
+    return uploadOut(upload)
 
 
 @router.get("/{uploadId}", response_model=UploadOut)
-def getUpload(uploadId: str, db: Session = Depends(getDb), user: User = Depends(currentUser)) -> Upload:
-    return ownedUpload(uploadId, user, db)
+def getUpload(uploadId: str, db: Session = Depends(getDb), user: User = Depends(currentUser)) -> UploadOut:
+    return uploadOut(ownedUpload(uploadId, user, db))
+
+
+# Direct upload: the client PUTs the part to object storage itself, so large videos never pass through the API
+@router.post("/{uploadId}/parts/{partNumber}/url")
+def partUploadUrl(uploadId: str, partNumber: int, db: Session = Depends(getDb), user: User = Depends(currentUser)) -> dict:
+    upload = ownedUpload(uploadId, user, db)
+    if upload.status != "open":
+        raise HTTPException(status.HTTP_409_CONFLICT, f"upload is {upload.status}")
+    expectedPartSize(upload, partNumber)
+    url = getStorage().partUploadUrl(upload.backendState, partNumber)
+    if url is None:
+        raise HTTPException(status.HTTP_409_CONFLICT, "this server takes parts through PUT /uploads/{id}/parts/{n}")
+    return {"url": url}
+
+
+@router.post("/{uploadId}/parts/{partNumber}/confirm", response_model=UploadOut)
+def confirmPart(uploadId: str, partNumber: int, db: Session = Depends(getDb), user: User = Depends(currentUser)) -> UploadOut:
+    upload = ownedUpload(uploadId, user, db)
+    expectedSize = expectedPartSize(upload, partNumber)
+    stored = next((p for p in getStorage().uploadedParts(upload.backendState) if p["partNumber"] == partNumber), None)
+    if stored is None:
+        raise HTTPException(status.HTTP_409_CONFLICT, f"part {partNumber} has not reached storage")
+    if stored["size"] != expectedSize:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, f"part {partNumber} has {stored['size']} bytes, expected {expectedSize}")
+    upload.receivedParts = sorted({*upload.receivedParts, partNumber})
+    db.commit()
+    return uploadOut(upload)
 
 
 # Parts are idempotent: re-sending a part after a dropped connection overwrites it
 @router.put("/{uploadId}/parts/{partNumber}", response_model=UploadOut)
-async def putPart(uploadId: str, partNumber: int, request: Request, db: Session = Depends(getDb), user: User = Depends(currentUser)) -> Upload:
+async def putPart(uploadId: str, partNumber: int, request: Request, db: Session = Depends(getDb), user: User = Depends(currentUser)) -> UploadOut:
     upload = ownedUpload(uploadId, user, db)
     if upload.status != "open":
         raise HTTPException(status.HTTP_409_CONFLICT, f"upload is {upload.status}")
@@ -100,7 +139,7 @@ async def putPart(uploadId: str, partNumber: int, request: Request, db: Session 
     upload.backendState = state
     upload.receivedParts = sorted({*upload.receivedParts, partNumber})
     db.commit()
-    return upload
+    return uploadOut(upload)
 
 
 def probeMedia(path: Path, kind: str) -> dict:
@@ -117,37 +156,64 @@ def probeMedia(path: Path, kind: str) -> dict:
     return {"width": info.width, "height": info.height, "durationMs": info.durationMs}
 
 
+# Videos in object storage are probed over a presigned URL, so the API never holds a whole video on disk
+def probeStoredVideo(url: str) -> dict:
+    import cv2
+
+    capture = cv2.VideoCapture(url)
+    try:
+        if not capture.isOpened():
+            raise ValueError("video stream could not be opened")
+        width, height = int(capture.get(cv2.CAP_PROP_FRAME_WIDTH)), int(capture.get(cv2.CAP_PROP_FRAME_HEIGHT))
+        fps, frames = capture.get(cv2.CAP_PROP_FPS), capture.get(cv2.CAP_PROP_FRAME_COUNT)
+        if width <= 0 or height <= 0:
+            raise ValueError("video has no decodable frames")
+        return {"width": width, "height": height, "durationMs": frames / fps * 1000.0 if fps > 0 and frames > 0 else None}
+    finally:
+        capture.release()
+
+
+def probeStored(key: str, kind: str, filename: str) -> dict:
+    storage = getStorage()
+    if isinstance(storage, LocalStorage):
+        return probeMedia(storage.resolve(key), kind)
+    if kind == "video":
+        return probeStoredVideo(storage.signedUrl(key))
+    with tempfile.TemporaryDirectory() as directory:
+        return probeMedia(storage.getFile(key, Path(directory) / filename), kind)
+
+
 @router.post("/{uploadId}/complete", response_model=ObservationOut)
 def completeUpload(uploadId: str, db: Session = Depends(getDb), user: User = Depends(currentUser)) -> Observation:
     upload = ownedUpload(uploadId, user, db)
+    if upload.status != "open":
+        raise HTTPException(status.HTTP_409_CONFLICT, f"upload is {upload.status}")
+    storage = getStorage()
     expectedParts = -(-upload.totalBytes // upload.chunkBytes)
-    missing = sorted(set(range(1, expectedParts + 1)) - set(upload.receivedParts))
+    parts = storage.uploadedParts(upload.backendState)
+    missing = sorted(set(range(1, expectedParts + 1)) - {p["partNumber"] for p in parts})
     if missing:
         raise HTTPException(status.HTTP_409_CONFLICT, f"missing parts {missing[:20]}")
-    storage = getStorage()
-    storage.completeMultipart(upload.backendState, upload.backendState["parts"])
+    storage.completeMultipart(upload.backendState, parts)
     key = upload.backendState["key"]
-    with tempfile.TemporaryDirectory() as directory:
-        local = storage.getFile(key, Path(directory) / upload.filename)
-        with open(local, "rb") as handle:
-            kind = sniffKind(handle.read(16))
-        expectedKind = allowedTypes[upload.contentType]
-        if kind != expectedKind:
-            storage.delete(key)
-            upload.status = "rejected"
-            db.commit()
-            raise HTTPException(status.HTTP_415_UNSUPPORTED_MEDIA_TYPE, f"file content does not match {upload.contentType}")
-        digest = hashlib.sha256()
-        with open(local, "rb") as handle:
-            while chunk := handle.read(1 << 20):
-                digest.update(chunk)
-        try:
-            media = probeMedia(local, kind)
-        except (subprocess.CalledProcessError, OSError, ValueError, IndexError) as error:
-            storage.delete(key)
-            upload.status = "rejected"
-            db.commit()
-            raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, f"media could not be decoded: {error}") from error
+
+    def reject(code: int, detail: str) -> HTTPException:
+        storage.delete(key)
+        upload.status = "rejected"
+        db.commit()
+        return HTTPException(code, detail)
+
+    if sniffKind(storage.readRange(key, 0, 16)) != allowedTypes[upload.contentType]:
+        raise reject(status.HTTP_415_UNSUPPORTED_MEDIA_TYPE, f"file content does not match {upload.contentType}")
+    kind = allowedTypes[upload.contentType]
+    digest = hashlib.sha256()
+    with contextlib.closing(storage.openStream(key)) as handle:
+        while chunk := handle.read(1 << 20):
+            digest.update(chunk)
+    try:
+        media = probeStored(key, kind, upload.filename)
+    except (subprocess.CalledProcessError, OSError, ValueError, IndexError) as error:
+        raise reject(status.HTTP_422_UNPROCESSABLE_ENTITY, f"media could not be decoded: {error}") from error
     observation = Observation(captureSessionId=upload.captureSessionId, kind=kind, filename=upload.filename, storageKey=key, contentType=upload.contentType, sizeBytes=upload.totalBytes, sha256=digest.hexdigest(), sensorMetadata=upload.sensorMetadata, **media)
     upload.status = "complete"
     db.add(observation)

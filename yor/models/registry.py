@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import importlib
+import json
 import os
 import shutil
 from dataclasses import asdict, dataclass, field
@@ -85,7 +86,16 @@ class ModelAdapter(Protocol):
     def healthcheck(self) -> dict[str, Any]: ...
 
 
+# Set on an API that runs no models itself: the capabilities probed inside its worker (scripts/build_worker_snapshot.py)
+def workerCapabilities() -> dict[str, Any] | None:
+    raw = os.environ.get("YOR_WORKERCAPABILITIES")
+    return json.loads(raw) if raw else None
+
+
 def cudaAvailable() -> bool:
+    capabilities = workerCapabilities()
+    if capabilities is not None:
+        return bool(capabilities.get("cuda"))
     try:
         import torch
 
@@ -110,6 +120,10 @@ def sourcePresent(spec: ModelSpec) -> bool:
 
 # Availability drives UI: a mode is offered only if every model it needs reports available
 def availability(spec: ModelSpec) -> dict[str, Any]:
+    capabilities = workerCapabilities()
+    if capabilities is not None:
+        probed = capabilities.get("models", {}).get(spec.modelId, {"available": False, "blockedReasons": ["not probed in the worker snapshot"]})
+        return {**asdict(spec), "available": probed["available"], "blockedReasons": probed["blockedReasons"]}
     reasons = []
     if spec.requiresCuda and not cudaAvailable():
         reasons.append("requires an NVIDIA CUDA GPU")

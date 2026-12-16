@@ -868,6 +868,120 @@
     }
    }
   },
+  "/uploads/{uploadId}/parts/{partNumber}/url": {
+   "post": {
+    "tags": [
+     "uploads"
+    ],
+    "summary": "Partuploadurl",
+    "operationId": "partUploadUrl_uploads__uploadId__parts__partNumber__url_post",
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "uploadId",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Uploadid"
+      }
+     },
+     {
+      "name": "partNumber",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "integer",
+       "title": "Partnumber"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "additionalProperties": true,
+         "title": "Response Partuploadurl Uploads  Uploadid  Parts  Partnumber  Url Post"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/uploads/{uploadId}/parts/{partNumber}/confirm": {
+   "post": {
+    "tags": [
+     "uploads"
+    ],
+    "summary": "Confirmpart",
+    "operationId": "confirmPart_uploads__uploadId__parts__partNumber__confirm_post",
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "uploadId",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Uploadid"
+      }
+     },
+     {
+      "name": "partNumber",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "integer",
+       "title": "Partnumber"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/UploadOut"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
   "/uploads/{uploadId}/parts/{partNumber}": {
    "put": {
     "tags": [
@@ -2990,6 +3104,11 @@
      "status": {
       "type": "string",
       "title": "Status"
+     },
+     "directUpload": {
+      "type": "boolean",
+      "title": "Directupload",
+      "default": false
      }
     },
     "type": "object",

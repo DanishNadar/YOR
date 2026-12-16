@@ -12,7 +12,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.db import SessionLocal, getDb
-from app.jobs import activeJobCount, artifactPrefix, dispatchJob
+from app.jobs import activeJobCount, artifactPrefix, dispatchJob, expireOverdueJobs, restoreRunMeshes
 from app.models import Artifact, CaptureSession, ExportRecord, JobEvent, Metric, Observation, ProjectVersion, ReconstructionJob, User
 from app.schemas import ArtifactOut, ExportRequest, JobOut, MetricOut, PlanRequest, ReconstructionCreate, RefineRequest
 from app.security import currentUser, ownedJob, ownedProject
@@ -99,12 +99,16 @@ def refine(projectId: str, body: RefineRequest, db: Session = Depends(getDb), us
 @router.get("/projects/{projectId}/reconstructions", response_model=list[JobOut])
 def listJobs(projectId: str, db: Session = Depends(getDb), user: User = Depends(currentUser)) -> list[ReconstructionJob]:
     project = ownedProject(projectId, user, db)
-    return list(db.scalars(select(ReconstructionJob).where(ReconstructionJob.projectId == project.id).order_by(ReconstructionJob.createdAt.desc())))
+    jobs = list(db.scalars(select(ReconstructionJob).where(ReconstructionJob.projectId == project.id).order_by(ReconstructionJob.createdAt.desc())))
+    expireOverdueJobs(db, jobs)
+    return jobs
 
 
 @router.get("/reconstructions/{jobId}", response_model=JobOut)
 def getJob(jobId: str, db: Session = Depends(getDb), user: User = Depends(currentUser)) -> ReconstructionJob:
-    return ownedJob(jobId, user, db)
+    job = ownedJob(jobId, user, db)
+    expireOverdueJobs(db, [job])
+    return job
 
 
 @router.post("/reconstructions/{jobId}/cancel", response_model=JobOut)
@@ -193,6 +197,11 @@ def createExport(jobId: str, body: ExportRequest, db: Session = Depends(getDb), 
     if job.status != "completed":
         raise HTTPException(status.HTTP_409_CONFLICT, "job has not completed")
     runDir = getSettings().workRoot / job.id / "run" / "meshes"
+    if not runDir.exists():
+        try:
+            restoreRunMeshes(job, runDir.parent)
+        except Exception as error:
+            raise HTTPException(status.HTTP_404_NOT_FOUND, f"no stored meshes for this job: {error}") from error
     # Exported variant names map to <variant>.npz (completed, measured-only, scene) or <variant>_optimized.npz (primary mesh)
     if body.variant:
         candidates = [path for path in (runDir / f"{body.variant}.npz", runDir / f"{body.variant}_optimized.npz") if path.exists()][:1]
@@ -236,7 +245,13 @@ def exportProjectArchive(jobId: str, db: Session = Depends(getDb), user: User = 
     job = ownedJob(jobId, user, db)
     runDir = getSettings().workRoot / job.id / "run"
     if not runDir.exists():
-        raise HTTPException(status.HTTP_404_NOT_FOUND, "work directory not available")
+        # Remote workers write the archive when the job completes
+        key = f"{artifactPrefix(job)}/{job.id}.yor"
+        try:
+            getStorage().readRange(key, 0, 1)
+        except Exception as error:
+            raise HTTPException(status.HTTP_404_NOT_FOUND, "no archive for this job") from error
+        return {"url": getStorage().signedUrl(key, f"{job.id}.yor")}
     with tempfile.TemporaryDirectory() as directory:
         archivePath = Path(directory) / f"{job.id}.yor"
         writeArchive(runDir, archivePath, job.projectId, history=[{"jobId": job.id, "mode": job.mode, "attempt": job.attempt}], reproducibility=job.config)

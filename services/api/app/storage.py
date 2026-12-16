@@ -36,6 +36,13 @@ class Storage(Protocol):
 
     def openStream(self, key: str) -> BinaryIO: ...
 
+    # Direct-to-storage uploads: a URL the client PUTs a part to, or None when parts must go through the API
+    def partUploadUrl(self, state: dict, partNumber: int) -> str | None: ...
+
+    def uploadedParts(self, state: dict) -> list[dict]: ...
+
+    def readRange(self, key: str, start: int, end: int) -> bytes: ...
+
 
 class LocalStorage:
     def __init__(self, settings: Settings):
@@ -102,18 +109,36 @@ class LocalStorage:
     def abortMultipart(self, state: dict) -> None:
         shutil.rmtree(state["partsDir"], ignore_errors=True)
 
+    def partUploadUrl(self, state: dict, partNumber: int) -> str | None:
+        return None
+
+    def uploadedParts(self, state: dict) -> list[dict]:
+        return list(state.get("parts", []))
+
+    def readRange(self, key: str, start: int, end: int) -> bytes:
+        with open(self.resolve(key), "rb") as handle:
+            handle.seek(start)
+            return handle.read(end - start)
+
 
 class S3Storage:
     def __init__(self, settings: Settings):
         import boto3
+        from botocore.config import Config
 
         self.bucket = settings.s3Bucket
         self.settings = settings
-        self.client = boto3.client("s3", endpoint_url=settings.s3Endpoint, aws_access_key_id=settings.s3AccessKey, aws_secret_access_key=settings.s3SecretKey, region_name=settings.s3Region)
+        # Path-style SigV4: S3-compatible stores (Neon, MinIO) reject virtual-host names or SigV2 presigned URLs
+        config = Config(signature_version="s3v4", s3={"addressing_style": "path"}, retries={"max_attempts": 4, "mode": "standard"})
+        self.client = boto3.client("s3", endpoint_url=settings.s3Endpoint, aws_access_key_id=settings.s3AccessKey, aws_secret_access_key=settings.s3SecretKey, region_name=settings.s3Region, config=config)
         try:
             self.client.head_bucket(Bucket=self.bucket)
         except Exception:
             self.client.create_bucket(Bucket=self.bucket)
+        origins = [o.strip() for o in settings.corsOrigins.split(",") if o.strip()]
+        if origins:
+            # Browsers fetch artifacts and PUT upload parts straight to the bucket; ETag must be readable to confirm a part
+            self.client.put_bucket_cors(Bucket=self.bucket, CORSConfiguration={"CORSRules": [{"AllowedOrigins": origins, "AllowedMethods": ["GET", "PUT", "HEAD"], "AllowedHeaders": ["*"], "ExposeHeaders": ["ETag"], "MaxAgeSeconds": 3600}]})
 
     def putFile(self, key: str, path: Path, contentType: str | None = None) -> None:
         self.client.upload_file(str(path), self.bucket, safeKey(key), ExtraArgs={"ContentType": contentType, "ServerSideEncryption": "AES256"} if contentType else {"ServerSideEncryption": "AES256"})
@@ -153,6 +178,22 @@ class S3Storage:
 
     def abortMultipart(self, state: dict) -> None:
         self.client.abort_multipart_upload(Bucket=self.bucket, Key=state["key"], UploadId=state["uploadId"])
+
+    def partUploadUrl(self, state: dict, partNumber: int) -> str | None:
+        return self.client.generate_presigned_url("upload_part", Params={"Bucket": self.bucket, "Key": safeKey(state["key"]), "UploadId": state["uploadId"], "PartNumber": partNumber}, ExpiresIn=self.settings.signedUrlSeconds)
+
+    # The store, not the client, is the record of which parts arrived and how large they are
+    def uploadedParts(self, state: dict) -> list[dict]:
+        parts, marker = [], 0
+        while True:
+            page = self.client.list_parts(Bucket=self.bucket, Key=safeKey(state["key"]), UploadId=state["uploadId"], PartNumberMarker=marker)
+            parts += [{"partNumber": p["PartNumber"], "size": p["Size"], "etag": p["ETag"]} for p in page.get("Parts", [])]
+            if not page.get("IsTruncated"):
+                return parts
+            marker = page["NextPartNumberMarker"]
+
+    def readRange(self, key: str, start: int, end: int) -> bytes:
+        return self.client.get_object(Bucket=self.bucket, Key=safeKey(key), Range=f"bytes={start}-{end - 1}")["Body"].read()
 
 
 _storage: Storage | None = None

@@ -114,6 +114,30 @@ def recordResults(db: Session, job: ReconstructionJob, workDir: Path, summary: d
     db.add(ProjectVersion(projectId=job.projectId, number=(latest.number + 1) if latest else 1, jobId=job.id, parentId=latest.id if latest else None, observationCount=len(job.inputObservationIds), note=f"{job.mode} / {job.profile}"))
 
 
+# Remote workers lose their run directory: keep the native meshes (exports, refinement) and the .yor archive in storage
+def persistRunState(job: ReconstructionJob, runDir: Path) -> None:
+    from yor.core.archive import writeArchive
+
+    storage = getStorage()
+    names = sorted(path.name for path in (runDir / "meshes").glob("*.npz"))
+    for name in names:
+        storage.putFile(f"{artifactPrefix(job)}/run/meshes/{name}", runDir / "meshes" / name)
+    index = runDir / "meshes" / "npz-index.json"
+    index.parent.mkdir(parents=True, exist_ok=True)
+    index.write_text(json.dumps(names))
+    storage.putFile(f"{artifactPrefix(job)}/run/meshes/npz-index.json", index, "application/json")
+    archivePath = runDir.parent / f"{job.id}.yor"
+    writeArchive(runDir, archivePath, job.projectId, history=[{"jobId": job.id, "mode": job.mode, "attempt": job.attempt}], reproducibility=job.config)
+    storage.putFile(f"{artifactPrefix(job)}/{job.id}.yor", archivePath, "application/zip")
+
+
+def restoreRunMeshes(job: ReconstructionJob, runDir: Path) -> None:
+    storage = getStorage()
+    index = storage.getFile(f"{artifactPrefix(job)}/run/meshes/npz-index.json", runDir / "meshes" / "npz-index.json")
+    for name in json.loads(index.read_text()):
+        storage.getFile(f"{artifactPrefix(job)}/run/meshes/{name}", runDir / "meshes" / name)
+
+
 def executeJob(jobId: str) -> str:
     from yor.pipeline.context import JobCancelled, JobContext, StageError
 
@@ -136,12 +160,16 @@ def executeJob(jobId: str) -> str:
                 if job.parentVersionId:
                     parent = db.get(ProjectVersion, job.parentVersionId)
                     previous = settings.workRoot / parent.jobId / "run" if parent else None
+                    if previous is not None and not previous.exists():
+                        restoreRunMeshes(db.get(ReconstructionJob, parent.jobId), previous)
                 summary = runProgressive(context, inputs, previous)
             else:
                 from yor.pipeline.modes import runPipeline
 
                 summary = runPipeline(job.mode, inputs, context)
             recordResults(db, job, workDir / "run", summary)
+            if settings.taskBackend in ("sandbox", "celery"):
+                persistRunState(job, workDir / "run")
             job.status, job.summary, job.progress = "completed", json.loads(json.dumps(summary["result"], default=str)), 1.0
         except JobCancelled:
             job.status = "cancelled"
@@ -162,6 +190,22 @@ def dispatchJob(jobId: str) -> None:
         from app.celeryApp import celeryApp
 
         celeryApp.send_task("yor.runJob", args=[jobId], queue="gpu")
+    elif settings.taskBackend == "sandbox":
+        from app.sandboxRunner import dispatchToSandbox
+
+        try:
+            sandboxName = dispatchToSandbox(jobId)
+            with SessionLocal() as db:
+                db.add(JobEvent(jobId=jobId, type="log", payload={"level": "info", "message": f"started worker sandbox {sandboxName}"}))
+                db.commit()
+        except Exception as error:
+            with SessionLocal() as db:
+                job = db.get(ReconstructionJob, jobId)
+                job.status, job.finishedAt = "failed", utcNow()
+                job.error = f"could not start a worker sandbox: {type(error).__name__}: {error}"
+                job.actionableError = "Vercel Sandbox refused the job. On the Hobby plan this usually means the monthly sandbox allowance is used up; it resets next month."
+                db.add(JobEvent(jobId=jobId, type="status", payload={"status": "failed", "error": job.error}))
+                db.commit()
     else:
         global inlineExecutor
         if inlineExecutor is None:
@@ -185,6 +229,27 @@ def requeueStaleJobs(staleAfter: timedelta = timedelta(minutes=15)) -> list[str]
     for jobId in requeued:
         dispatchJob(jobId)
     return requeued
+
+
+# A sandbox is killed at its time limit without reporting back; such jobs are failed instead of shown as running forever
+def expireOverdueJobs(db: Session, jobs: list[ReconstructionJob]) -> None:
+    settings = getSettings()
+    if settings.taskBackend != "sandbox":
+        return
+    cutoff = utcNow() - timedelta(minutes=settings.sandboxMinutes + 3)
+    changed = False
+    for job in jobs:
+        startedAt = job.startedAt or job.createdAt
+        if startedAt is not None and startedAt.tzinfo is None:
+            startedAt = startedAt.replace(tzinfo=timezone.utc)
+        if job.status in ("queued", "running") and startedAt is not None and startedAt < cutoff:
+            job.status, job.finishedAt = "failed", utcNow()
+            job.error = f"the worker stopped reporting before the job finished (sandbox limit {settings.sandboxMinutes} min)"
+            job.actionableError = f"Jobs on Vercel Sandbox (Hobby) must finish within {settings.sandboxMinutes} minutes. Use the fast profile, fewer images or a shorter video."
+            db.add(JobEvent(jobId=job.id, type="status", payload={"status": "failed", "error": job.error}))
+            changed = True
+    if changed:
+        db.commit()
 
 
 def activeJobCount(db: Session, ownerId: str) -> int:

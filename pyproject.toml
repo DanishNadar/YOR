@@ -23,7 +23,12 @@ dependencies = [
 [project.optional-dependencies]
 geometry = ["open3d>=0.18", "pycolmap>=3.10"]
 face = ["mediapipe>=0.10", "pupil-apriltags>=1.0.4"]
-ml = ["torch>=2.2", "huggingface_hub>=0.23", "transformers>=4.40", "einops", "omegaconf", "rembg", "scikit-image"]
+# Upstream TripoSR and MoGe imports that their pinned sources need at inference time
+ml = [
+  "torch>=2.2", "huggingface_hub>=0.23", "transformers>=4.40", "einops", "omegaconf", "rembg", "onnxruntime", "scikit-image",
+  "PyMCubes", "xatlas", "imageio[ffmpeg]", "matplotlib", "click",
+  "utils3d_moge @ git+https://github.com/EasternJournalist/utils3d-moge.git@62f09d58509485564e24d5d9f6aac9ee9ebc0c37",
+]
 api = [
   "fastapi>=0.110", "uvicorn[standard]", "sqlalchemy>=2.0", "alembic>=1.13", "pydantic-settings>=2.2",
   "python-multipart", "psycopg[binary]>=3.2", "pyjwt>=2.8", "bcrypt>=4.1", "boto3>=1.34", "celery>=5.3", "redis>=5.0", "httpx",
