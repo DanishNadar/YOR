@@ -61,7 +61,7 @@ def fromTrimesh(mesh, template: GeometryBundle, metadataUpdate: dict | None = No
 
 
 # Carries per-vertex attributes (provenance, confidence…) onto a modified mesh by nearest original vertex
-def transferAttributes(source: GeometryBundle, target: GeometryBundle, names: tuple[str, ...] = ("provenance", "confidence", "uncertainty", "observationCount")) -> GeometryBundle:
+def transferAttributes(source: GeometryBundle, target: GeometryBundle, names: tuple[str, ...] = ("provenance", "confidence", "uncertainty", "observationCount", "reliefRatio")) -> GeometryBundle:
     from scipy.spatial import cKDTree
 
     _, nearest = cKDTree(source.positions).query(target.positions)

@@ -1,0 +1,16 @@
+# The same anomaly ablation on the synthetic orbit, where a ground-truth surface and cameras exist.
+# Frames: python -c "from pathlib import Path; from yor.reconstruction.video import SamplingConfig, extractFrames;
+#   extractFrames(Path('data/synthetic/orbit/orbit.mp4'), Path('data/synthetic/orbit/frames'), SamplingConfig(intervalMs=400))"
+name: anomaly-synthetic
+dataset: { path: data/synthetic/orbit/frames }
+reference: data/synthetic/orbit/reference_static.ply
+referenceCameras: data/synthetic/orbit/cameras.json
+thresholds: [0.02, 0.05, 0.1]
+base: { mode: multi-image, profile: fast, objective: research }
+baseline: clean-soft
+seeds: [0, 1, 2]
+variants:
+  - { name: clean-soft, overrides: { anomaly: { rejection: soft } } }
+  - { name: blur-soft, corruption: { type: motionBlur, fraction: 0.3, severity: 0.8 }, overrides: { anomaly: { rejection: soft } } }
+  - { name: blur-hard, corruption: { type: motionBlur, fraction: 0.3, severity: 0.8 }, overrides: { anomaly: { rejection: hard } } }
+  - { name: blur-off, corruption: { type: motionBlur, fraction: 0.3, severity: 0.8 }, overrides: { anomaly: { enabled: false } } }

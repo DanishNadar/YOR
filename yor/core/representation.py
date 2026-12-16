@@ -47,6 +47,8 @@ attributeSchema: dict[str, tuple[Any, tuple[int, ...]]] = {
     "sourceId": (np.int32, ()),
     "provenance": (np.uint8, ()),
     "timestamp": (np.float64, ()),
+    # Ray-distance ratio applied by single-view relief transfer (1 = untouched); lets the texture map find the undisplaced surface
+    "reliefRatio": (np.float32, ()),
 }
 
 

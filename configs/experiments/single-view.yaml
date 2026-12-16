@@ -1,0 +1,10 @@
+# Single-view profiles (TripoSR marching-cubes resolution 160/256/256, texture 1024/2048/4096, relief at 0/1/2 subdivisions) on TripoSR's example images.
+# No 3D ground truth: scored by silhouette IoU and photometric agreement with the input from the input camera
+name: single-view
+dataset: { paths: [third_party/TripoSR/examples/chair.png, third_party/TripoSR/examples/teapot.png] }
+base: { mode: single-view, objective: visual }
+seeds: [0]
+variants:
+  - { name: fast, profile: fast }
+  - { name: balanced, profile: balanced }
+  - { name: high-fidelity, profile: high-fidelity }

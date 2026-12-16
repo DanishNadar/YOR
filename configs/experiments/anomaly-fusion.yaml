@@ -1,8 +1,10 @@
-# Anomaly-weighted fusion vs no anomaly handling, with 30% of images blurred
+# Anomaly-weighted fusion vs no anomaly handling on SceauxCastle with 30% of images blurred; no ground truth, so each
+# variant is scored by its deviation from the clean reconstruction of the same seed
 name: anomaly-fusion
 dataset: { path: data/datasets/SceauxCastle/images }
 base: { mode: multi-image, profile: fast, objective: research }
-seeds: [0]
+baseline: clean-soft
+seeds: [0, 1, 2]
 variants:
   - { name: clean-soft, overrides: { anomaly: { rejection: soft } } }
   - { name: blur-soft, corruption: { type: motionBlur, fraction: 0.3, severity: 0.8 }, overrides: { anomaly: { rejection: soft } } }

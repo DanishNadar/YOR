@@ -16,3 +16,6 @@ apps/mobile/ios/
 .env
 .env*.local
 .vercel/
+
+# Study outputs from personal photos stay local
+docs/research/private/

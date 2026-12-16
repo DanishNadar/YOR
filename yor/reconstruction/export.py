@@ -30,25 +30,39 @@ def viewOrientation(bundle: GeometryBundle) -> dict | None:
     return {"rotation": rotation.tolist(), "origin": None if origin is None else [float(v) for v in origin]}
 
 
-def toTrimesh(bundle: GeometryBundle):
+def toTrimesh(bundle: GeometryBundle, texture=None):
     import trimesh
 
+    # A UV atlas splits vertices along chart seams; every per-vertex attribute follows the split through vertexMap
+    order = texture.vertexMap if texture is not None else np.arange(len(bundle.positions))
+    faces = texture.faces if texture is not None else bundle.faces
+    normals = bundle.get("normals")
     colors = bundle.get("colors")
-    mesh = trimesh.Trimesh(bundle.positions, bundle.faces, vertex_normals=bundle.get("normals"), vertex_colors=colors, process=False)
+    mesh = trimesh.Trimesh(bundle.positions[order], faces, vertex_normals=None if normals is None else normals[order], vertex_colors=None if colors is None or texture is not None else colors, process=False)
+    if texture is not None:
+        from PIL import Image
+
+        material = trimesh.visual.material.PBRMaterial(baseColorTexture=Image.fromarray(texture.image), metallicFactor=0.0, roughnessFactor=0.9)
+        mesh.visual = trimesh.visual.TextureVisuals(uv=texture.uvs, material=material)
+        if colors is not None:
+            # Kept as a custom attribute for clients that cannot decode embedded images (React Native)
+            mesh.vertex_attributes["color"] = (colors[order, :3] / 255.0).astype(np.float32)
     # Custom per-vertex attributes survive in glTF (as _NAME accessors) and PLY
     for name in ("provenance", "confidence", "uncertainty", "observationCount"):
         values = bundle.get(name)
         if values is not None:
-            mesh.vertex_attributes[name] = values.astype(np.float32)
+            mesh.vertex_attributes[name] = values[order].astype(np.float32)
     return mesh
 
 
-def exportMesh(bundle: GeometryBundle, basePath: Path, formats: list[str]) -> list[Path]:
+# A baked texture goes into glTF/GLB only; PLY, OBJ, STL and 3MF keep plain per-vertex colours
+def exportMesh(bundle: GeometryBundle, basePath: Path, formats: list[str], texture=None) -> list[Path]:
     if not bundle.isMesh:
         raise ValueError("exportMesh requires a mesh; use exportPointCloud for point sets")
     basePath = Path(basePath)
     basePath.parent.mkdir(parents=True, exist_ok=True)
     mesh = toTrimesh(bundle)
+    textured = toTrimesh(bundle, texture) if texture is not None else mesh
     orientation = viewOrientation(bundle)
     written = []
     for fileFormat in formats:
@@ -67,20 +81,22 @@ def exportMesh(bundle: GeometryBundle, basePath: Path, formats: list[str]) -> li
             transform = np.eye(4)
             transform[:3, :3] = orientation["rotation"]
             scene = trimesh.Scene()
-            scene.add_geometry(mesh, node_name="reconstruction", transform=transform)
+            scene.add_geometry(textured, node_name="reconstruction", transform=transform)
             if fileFormat == "glb":
                 path.write_bytes(scene.export(file_type="glb"))
             else:
                 for name, data in scene.export(file_type="gltf").items():
                     (path.parent / (path.name if name == "model.gltf" else name)).write_bytes(data)
         elif fileFormat == "gltf":
-            files = mesh.export(file_type="gltf")
+            files = textured.export(file_type="gltf")
             for name, data in files.items():
                 (path.parent / (path.name if name == "model.gltf" else name)).write_bytes(data)
         elif fileFormat == "3mf":
             plain = mesh.copy()
             plain.vertex_attributes = {}
             plain.export(path, file_type="3mf")
+        elif fileFormat == "glb":
+            textured.export(path)
         else:
             mesh.export(path)
         written.append(path)

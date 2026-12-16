@@ -30,12 +30,22 @@ interface PrintReport {
   metricCalibrated: boolean;
 }
 
+// Sidecars written before orientation was exported: TripoSR objects are z-up facing +x, camera and SfM frames are OpenCV y-down
+function viewFor(sidecar: MeshSidecar | undefined): ViewOrientation | null {
+  if (!sidecar) return null;
+  if (sidecar.view) return sidecar.view;
+  if (sidecar.metadata?.inputCameraPosition) return { rotation: [[0, 1, 0], [0, 0, 1], [1, 0, 0]], origin: sidecar.metadata.inputCameraPosition };
+  if (sidecar.coordinateFrame === "camera-opencv" || sidecar.coordinateFrame === "sfm") return { rotation: [[1, 0, 0], [0, -1, 0], [0, 0, -1]], origin: sidecar.coordinateFrame === "camera-opencv" ? [0, 0, 0] : null };
+  return null;
+}
+
 interface MeshSidecar {
   units: string;
   metricCalibrated: boolean;
   scaleSource: string | null;
   provenance: Record<string, number>;
-  metadata: { cameraScale?: number };
+  metadata: { cameraScale?: number; inputCameraPosition?: number[]; texture?: { size: number; photoTexelFraction: number } };
+  coordinateFrame?: string;
   view?: ViewOrientation | null;
 }
 
@@ -192,7 +202,7 @@ export default function StudioPage() {
               {!variants.length && <option value="">{pointCloudUrl ? "point cloud" : "no mesh yet"}</option>}
             </select>
             <select className="input !w-auto" value={colorMode} onChange={(e) => setColorMode(e.target.value as ColorMode)}>
-              <option value="vertex">Vertex colour</option>
+              <option value="vertex">{sidecar.data?.metadata?.texture ? "Photo texture" : "Colour"}</option>
               <option value="confidence">Confidence</option>
               <option value="provenance">Provenance</option>
               <option value="observations">Observation count</option>
@@ -212,7 +222,7 @@ export default function StudioPage() {
           <div className="relative min-h-0 flex-1">
             <Viewer
               meshUrl={meshUrl}
-              view={meshUrl ? (sidecar.data?.view ?? null) : null}
+              view={meshUrl ? viewFor(sidecar.data) : null}
               pointCloudUrl={meshUrl ? null : pointCloudUrl}
               compareUrl={compareUrl}
               colorMode={colorMode}

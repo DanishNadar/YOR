@@ -472,6 +472,50 @@ def figureDynamic(dynamicDir: Path, outputDir: Path) -> None:
     save(fig, outputDir, "dynamic-segmentation.png")
 
 
+# Unshaded ray-cast render of per-corner values (colours or UVs) through a camera looking at the origin
+def rayRender(positions: np.ndarray, faces: np.ndarray, cornerValues: np.ndarray, eye: np.ndarray, side: int) -> tuple[np.ndarray, np.ndarray]:
+    from yor.reconstruction.texture import PhotoCamera
+
+    camera = PhotoCamera(np.zeros((side, side, 3), np.uint8), np.ones((side, side), bool), eye, np.array([0.0, 0.0, 1.0]), 40.0)
+    hit, triangle, weights, _ = camera.cast(positions, faces, side)
+    return np.einsum("hwk,hwkc->hwc", weights, cornerValues[triangle]), hit
+
+
+def figureTexture(runDir: Path, outputDir: Path, side: int = 420) -> dict:
+    import trimesh
+
+    from yor.evaluation.photometric import singleViewConsistency
+    from yor.reconstruction.texture import sampleImage
+
+    sidecar = json.loads((runDir / "meshes" / "object.geometry.json").read_text())
+    projection = sidecar["metadata"]["textureProjection"]
+    scale = projection["scale"]
+    bundle = loadBundle(runDir / "meshes" / "object_optimized.npz")
+    textured = next(iter(trimesh.load(runDir / "meshes" / "object.glb", force="scene").geometry.values()))
+    texture = np.asarray(textured.visual.material.baseColorTexture.convert("RGB")).astype(np.float32)
+    uvs = np.asarray(textured.visual.uv)
+    inputEye = np.asarray(projection["cameraPosition"], float)
+    angle = np.radians(65)
+    sideEye = np.array([np.cos(angle) * 1.9, np.sin(angle) * 1.9, 0.5])
+    prepared = cv2.cvtColor(cv2.imread(str(runDir / projection["image"])), cv2.COLOR_BGR2RGB)
+    fig, axes = plt.subplots(1, 5, figsize=(16, 3.6))
+    showImage(axes[0], cv2.resize(prepared, (side, side), interpolation=cv2.INTER_AREA), "(a) prepared input")
+    panels = [(inputEye, "vertex", "(b) vertex colours, front"), (inputEye, "texture", "(c) texture, front"), (sideEye, "vertex", "(d) vertex colours, 65°"), (sideEye, "texture", "(e) texture, 65°")]
+    for ax, (eye, kind, title) in zip(axes[1:], panels):
+        if kind == "vertex":
+            image, hit = rayRender(bundle["positions"] / scale, bundle["faces"], bundle["colors"][bundle["faces"]].astype(np.float64), eye, side)
+        else:
+            faces = np.asarray(textured.faces)
+            uv, hit = rayRender(np.asarray(textured.vertices) / scale, faces, uvs[faces], eye, side)
+            size = texture.shape[0]
+            image = sampleImage(texture, (uv[..., 0] * size).ravel(), ((1 - uv[..., 1]) * size).ravel()).reshape(side, side, 3)
+        image = np.where(hit[..., None], image, 255.0)
+        showImage(ax, np.clip(image, 0, 255).astype(np.uint8), title)
+    save(fig, outputDir, "single-view-texture.png")
+    metrics = singleViewConsistency(runDir)
+    return {**metrics, "texture": sidecar["metadata"].get("texture")}
+
+
 def figureExperiments(experimentsDir: Path, outputDir: Path) -> None:
     rows = json.loads((experimentsDir / "frame-count" / "results.json").read_text())["rows"]
     order = ["interval-50ms", "interval-100ms", "interval-200ms", "uniform-selection"]
@@ -503,10 +547,18 @@ if __name__ == "__main__":
     parser.add_argument("--runs", type=Path, default=Path("runs"))
     parser.add_argument("--synthetic", type=Path, default=Path("data/synthetic"))
     parser.add_argument("--output", type=Path, default=Path("docs/figures"))
+    parser.add_argument("--only", default="", help="comma-separated figure names, e.g. texture; measurements are merged into the existing file")
     args = parser.parse_args()
     args.output.mkdir(parents=True, exist_ok=True)
     orbit, reference = args.runs / "orbit-video", args.synthetic / "orbit"
-    measurements = {}
+    measurementsPath = args.output / "measurements.json"
+    measurements = json.loads(measurementsPath.read_text()) if measurementsPath.exists() else {}
+    if args.only:
+        if "texture" in args.only.split(","):
+            measurements["texture"] = figureTexture(args.runs / "experiments" / "single-view" / "balanced-seed0-chair" / "run", args.output)
+        measurementsPath.write_text(json.dumps(measurements, indent=1, default=float))
+        raise SystemExit(0)
+    measurements["texture"] = figureTexture(args.runs / "experiments" / "single-view" / "balanced-seed0-chair" / "run", args.output)
     figureSingleView(args.runs / "chair-fab", args.output)
     figureSampling(orbit, args.output)
     figureAnomaly(orbit, args.output)

@@ -68,6 +68,8 @@ def prepareImages(ctx: JobContext, names: list[str], maxLongSide: int | None) ->
                 image.save(target, quality=95)
         prepared.append(target.name)
         ctx.progress("preprocessing", (index + 1) / len(names))
+    # Prepared names drop the originals (and any timestamps in them); keep the mapping for evaluation and provenance
+    (outputDir / "names.json").write_text(json.dumps(dict(zip(prepared, names)), indent=1))
     return prepared
 
 

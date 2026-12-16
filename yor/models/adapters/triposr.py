@@ -14,6 +14,7 @@ from yor.models.registry import ModelSpec, modelDir, thirdPartyDir
 
 # TripoSR's conditioning camera (see tsr.utils.get_spherical_cameras with azimuth 0, elevation 0): x back, y right, z up
 inputCameraPosition = np.array([1.9, 0.0, 0.0])
+inputFovyDegrees = 40.0
 
 
 # Drop-in for the torchmcubes C++ extension using PyMCubes, so no compiler or CUDA toolchain is needed
@@ -67,7 +68,7 @@ class TripoSrAdapter:
         self.model.to(device)
         self.device = device
 
-    def preprocess(self, inputs: TripoSrInput) -> tuple[Image.Image, np.ndarray]:
+    def preprocess(self, inputs: TripoSrInput) -> tuple[Image.Image, np.ndarray, dict]:
         from tsr.utils import remove_background, resize_foreground
 
         image = inputs.image.convert("RGBA") if inputs.removeBackground else inputs.image.convert("RGB")
@@ -77,12 +78,13 @@ class TripoSrAdapter:
             if self.rembgSession is None:
                 self.rembgSession = rembg.new_session("u2net")  # Apache-2.0; rembg default (BRIA RMBG-2.0) is non-commercial
             image = remove_background(image, self.rembgSession)
+            frame = preparedFrame(np.asarray(image)[:, :, 3], inputs.foregroundRatio)
             image = resize_foreground(image, inputs.foregroundRatio)
             rgba = np.asarray(image).astype(np.float32) / 255.0
             alpha = rgba[:, :, 3:4]
             composite = rgba[:, :, :3] * alpha + (1 - alpha) * 0.5
-            return Image.fromarray((composite * 255.0).astype(np.uint8)), (alpha[:, :, 0] > 0.5)
-        return image, np.ones(image.size[::-1], dtype=bool)
+            return Image.fromarray((composite * 255.0).astype(np.uint8)), (alpha[:, :, 0] > 0.5), frame
+        return image, np.ones(image.size[::-1], dtype=bool), {"offsetX": 0, "offsetY": 0, "size": list(image.size)}
 
     def infer(self, prepared: Image.Image) -> Any:
         import torch
@@ -109,7 +111,7 @@ class TripoSrAdapter:
 
     def run(self, inputs: TripoSrInput) -> tuple[GeometryBundle, dict]:
         started = time.perf_counter()
-        prepared, mask = self.preprocess(inputs)
+        prepared, mask, frame = self.preprocess(inputs)
         preprocessSeconds = time.perf_counter() - started
         codes = self.infer(prepared)
         inferSeconds = time.perf_counter() - started - preprocessSeconds
@@ -117,13 +119,26 @@ class TripoSrAdapter:
         timings = {"preprocessSeconds": preprocessSeconds, "inferenceSeconds": inferSeconds, "extractionSeconds": time.perf_counter() - started - preprocessSeconds - inferSeconds}
         bundle.metadata["timings"] = timings
         bundle.metadata["preparedImage"] = prepared
-        return bundle, {"mask": mask, "prepared": prepared, **timings}
+        bundle.metadata["preparedFrame"] = frame
+        return bundle, {"mask": mask, "prepared": prepared, "frame": frame, **timings}
 
     def capabilities(self) -> dict[str, Any]:
-        return {"inputs": ["single-image"], "outputs": ["mesh", "vertex-colors"], "metric": False, "texture": "vertex-colors (UV bake via xatlas optional)"}
+        return {"inputs": ["single-image"], "outputs": ["mesh", "vertex-colors", "uv-texture"], "metric": False, "texture": "vertex colours; export bakes a UV texture from the input photo (xatlas)"}
 
     def healthcheck(self) -> dict[str, Any]:
         return {"loaded": self.model is not None, "device": self.device}
+
+
+# Where tsr.utils.resize_foreground puts the original image: prepared pixel (u, v) is original pixel (u + offsetX, v + offsetY)
+def preparedFrame(alpha: np.ndarray, ratio: float) -> dict:
+    rows, columns = np.where(alpha > 0)
+    top, bottom, left, right = rows.min(), rows.max(), columns.min(), columns.max()
+    # Upstream crops [top:bottom, left:right] (end-exclusive), pads to a square, then pads to size / ratio
+    height, width = bottom - top, right - left
+    size = max(height, width)
+    finalSize = int(size / ratio)
+    outer = (finalSize - size) // 2
+    return {"offsetX": int(left - (size - width) // 2 - outer), "offsetY": int(top - (size - height) // 2 - outer), "size": [finalSize, finalSize]}
 
 
 # The checkpoint uses transformers<=4.4x ViT names; newer releases renamed encoder layers, so translate when needed

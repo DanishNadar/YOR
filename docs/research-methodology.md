@@ -29,10 +29,10 @@ Results, after camera-based alignment:
 
 | Variant | Keyframes registered | Reproj. (px) | Chamfer L1 (m) | Precision @2 cm | F @2 cm | F @5 cm | F @10 cm | Camera-centre RMSE after alignment (m) | Cold wall time |
 |---|---|---|---|---|---|---|---|---|---|
-| 50 ms + utility selection | 10/10 | 0.326 | 0.114 | 0.744 | 0.563 | 0.671 | 0.731 | 0.0028 | 29 s |
-| 100 ms + utility selection | 12/12 | 0.337 | 0.091 | 0.785 | 0.588 | 0.732 | 0.789 | 0.0017 | 27 s |
-| 200 ms + utility selection | 11/11 | 0.329 | 0.103 | 0.751 | 0.541 | 0.713 | 0.769 | 0.0007 | 24 s |
-| 50 ms + uniform selection (10) | 9/10 | 0.346 | 0.153 | 0.812 | 0.418 | 0.554 | 0.627 | 0.0014 | 23 s |
+| 50 ms + utility selection | 10/10 | 0.326 | 0.113 | 0.746 | 0.565 | 0.674 | 0.732 | 0.0027 | 29 s |
+| 100 ms + utility selection | 12/12 | 0.337 | 0.090 | 0.782 | 0.589 | 0.733 | 0.788 | 0.0017 | 27 s |
+| 200 ms + utility selection | 11/11 | 0.329 | 0.105 | 0.753 | 0.539 | 0.715 | 0.771 | 0.0007 | 26 s |
+| 50 ms + uniform selection (10) | 9/10 | 0.344 | 0.142 | 0.808 | 0.432 | 0.579 | 0.650 | 0.0013 | 27 s |
 
 Viewing-direction error after alignment is 0.01–0.08° in every run. After the same alignment, 98–99% of the sparse SfM points lie within 2 cm of the ground-truth surface.
 
@@ -40,7 +40,7 @@ Viewing-direction error after alignment is 0.01–0.08° in every run. After the
 
 - Every interval registers all of its selected keyframes.
 - At these intervals, accuracy is roughly flat. Removing redundant frames at 100–200 ms did not hurt on this clean, slow synthetic arc.
-- Utility-based selection recalls more of the surface than uniform selection with the same keyframe budget (F @5 cm 0.67–0.73 vs 0.55). Uniform selection is slightly more precise, but it covers less.
+- Utility-based selection recalls more of the surface than uniform selection with the same keyframe budget (F @5 cm 0.67–0.73 vs 0.58). Uniform selection is slightly more precise, but it covers less.
 
 **What it does not support:**
 
@@ -62,12 +62,14 @@ Matching by timestamp fixed it, and `tests/unit/test_camera_alignment.py` now co
 
 **Data:** the SceauxCastle images (11; keyframe selection keeps 8). For the `blur-*` variants, 30% of the images (3) were given seeded `motionBlur` at severity 0.8.
 
-| Variant | Registered | Reproj. (px) | Sparse points | Mean track length | GIY proxy | Wall time |
-|---|---|---|---|---|---|---|
-| clean, soft | 8/8 | 0.279 | 3223 | 4.29 | 0.476 | 24 s |
-| blur, soft | 8/8 | 0.273 | 3443 | 4.03 | 0.440 | 26 s |
-| blur, hard | 8/8 | 0.274 | 3440 | 4.04 | 0.440 | 25 s |
-| blur, anomaly off | 8/8 | 0.290 | 3127 | 4.09 | 0.445 | 25 s |
+| Variant (3 seeds) | Registered | Reproj. (px) | GIY proxy | F@1 % against the clean run | Wall s |
+|---|---|---|---|---|---|
+| clean, soft | 8/8 | 0.277 ± 0.005 | 0.432 ± 0.007 | – | 30.8 ± 1.4 |
+| blur, soft | 8/8 | 0.290 ± 0.022 | 0.423 ± 0.006 | 0.970 ± 0.016 | 24.8 ± 2.6 |
+| blur, hard | 8/8 | 0.288 ± 0.019 | 0.428 ± 0.011 | 0.969 ± 0.015 | 26.0 ± 3.3 |
+| blur, anomaly off | 8/8 | 0.298 ± 0.013 | 0.416 ± 0.012 | 0.962 ± 0.019 | 28.1 ± 3.6 |
+
+Blurred runs are scored against the clean run with the same seed, aligned by Umeyama on their shared cameras. ICP alignment was tried first and converged to wrong optima on about a third of runs, which produced bimodal scores.
 
 **What this supports:** the ablation machinery works end to end. Corrupted copies are made, the variants run, and per-run metrics are recorded.
 
@@ -77,7 +79,7 @@ Matching by timestamp fixed it, and `tests/unit/test_camera_alignment.py` now co
 - SceauxCastle has no ground-truth surface, so only proxy metrics are available.
 - COLMAP registered every blurred image anyway. At this severity, blur did not break SfM, so there was little for the weighting to fix.
 
-A real test needs a dataset with ground truth (or the synthetic orbit with corruptions), several seeds, and a severity sweep.
+The ground-truth version follows as Experiment 4.
 
 ## Experiment 3: learned temporal anomaly model (`yor train-temporal`)
 
@@ -105,6 +107,42 @@ A real test needs a dataset with ground truth (or the synthetic orbit with corru
 
 A fair comparison needs real captures with labelled bad frames, or corruptions with temporal structure such as gradual exposure drift or a moving occluder.
 
+## Experiment 4: anomaly weighting with ground truth (`configs/experiments/anomaly-synthetic.yaml`)
+
+**Data:** 15 frames of the synthetic orbit, 400 ms apart, with the true surface and cameras. 30 % of frames were given seeded `motionBlur` at severity 0.8. 3 seeds.
+
+| Variant | Wall s | Registered | Chamfer L1 | F @2 cm | F @5 cm | Camera RMSE |
+|---|---|---|---|---|---|---|
+| clean, soft | 26.8 ± 2.3 | 8.0 | 0.127 ± 0.008 | 0.482 ± 0.005 | 0.615 ± 0.020 | 0.0022 ± 0.0005 |
+| blur, soft | 30.3 ± 6.6 | 8.0 | 0.125 ± 0.011 | 0.509 ± 0.012 | 0.633 ± 0.007 | 0.0025 ± 0.0003 |
+| blur, hard | 62.0 ± 18.4 | 8.0 | 0.126 ± 0.001 | 0.511 ± 0.025 | 0.636 ± 0.018 | 0.0025 ± 0.0003 |
+| blur, anomaly off | 33.4 ± 11.5 | 8.3 | 0.138 ± 0.015 | 0.491 ± 0.044 | 0.598 ± 0.043 | 0.0037 ± 0.0009 |
+
+**Reading:**
+
+- Weighting the blurred frames, soft or hard, gives a slightly better surface and cameras than ignoring the blur.
+- The anomaly-off variant is also the most variable across seeds.
+- With three seeds the intervals overlap, so this is a direction, not a significant result.
+- The blurred variants scoring slightly above the clean run is within noise. It is not evidence that blur helps.
+
+The first version of this experiment reported F ≈ 0. That was an evaluation bug: multi-image inputs are renamed `img_NNNNNN`, so the timestamp match against the ground-truth cameras failed. `observations/extracted/names.json` now records the original names.
+
+## Experiment 5: runtime profiles (`configs/experiments/profiles.yaml`)
+
+Synthetic orbit video with ground truth, seed 0, cold.
+
+| Profile | Wall s | Peak RSS GB | Faces | Chamfer L1 | F @2 cm | F @5 cm |
+|---|---|---|---|---|---|---|
+| fast | 105 | 2.30 | 59,704 | 0.104 | 0.548 | 0.716 |
+| balanced | 333 | 2.64 | 169,208 | 0.087 | 0.652 | 0.757 |
+| high-fidelity | 1,040 | 2.72 | 388,075 | 0.080 | 0.663 | 0.771 |
+
+Each step costs about 3× the time. The step from fast to balanced buys most of the gain: +0.10 F @2 cm.
+
+## Experiment 6: single-image reconstruction
+
+The study of relief transfer, photo-projected texture and adversarial synthesis has its own write-up in [research/single-view-study.md](research/single-view-study.md), with recommended settings in [research/single-view-best-practices.md](research/single-view-best-practices.md). The profile ablation (`configs/experiments/single-view.yaml`, chair and teapot) is in [research/ablation-tables.md](research/ablation-tables.md). Texture PSNR is 31–34 dB at every profile, against 18–19 dB for vertex colours. Wall times on this machine varied by up to 2× between runs of the same input.
+
 ## The GIY proxy
 
 `giyProxy` is a bounded composite of coverage gain, view diversity, track quality and residual confidence. **It is not an entropy or information-gain measure**, and every artifact carries `isProxy: true`. Use it to rank captures within one scene, not as an absolute quantity or across scenes. Its correlation with ground-truth accuracy has not been measured. The frame-count data has only four points, which is too few.
@@ -116,6 +154,10 @@ python scripts/download_test_data.py                 # SceauxCastle (© 2012 Pie
 python scripts/render_synthetic_video.py --seed 1 --output data/synthetic/seed1   # independent evaluation orbit
 yor benchmark --config configs/experiments/frame-count.yaml
 yor benchmark --config configs/experiments/anomaly-fusion.yaml
+yor benchmark --config configs/experiments/anomaly-synthetic.yaml
+yor benchmark --config configs/experiments/profiles.yaml
+yor benchmark --config configs/experiments/single-view.yaml
+python scripts/analyze_experiments.py               # tables, CSVs and figures in docs/research/
 yor train-temporal --train data/synthetic/orbit/orbit.mp4 --train data/synthetic/dynamic/dynamic.mp4 \
   --eval data/synthetic/seed1/orbit/orbit.mp4 --output runs/temporal/gru.pt --corrupt-fraction 0.15
 ```
@@ -123,7 +165,7 @@ yor train-temporal --train data/synthetic/orbit/orbit.mp4 --train data/synthetic
 ## Next experiments that would make claims defensible
 
 1. **Frame count:** 5+ seeds, with blur/noise added to the synthetic orbit, a full 360° orbit, and adaptive sampling as a variant.
-2. **Anomaly fusion:** rerun on the synthetic orbit with ground truth, sweeping severity (0.2–1.0) and fraction (10–50%).
+2. **Anomaly fusion:** sweep severity (0.2–1.0) and fraction (10–50%) on the synthetic orbit, with more seeds than the three in Experiment 4.
 3. **Temporal model:** temporally structured corruptions, and real handheld captures with hand-labelled bad frames.
 4. **GIY proxy:** rank correlation against F-score across many captures of the same scene.
 5. **Fiducial scale:** a printed board captured on a phone, compared with a caliper-measured object (not yet done; no physical capture was available).

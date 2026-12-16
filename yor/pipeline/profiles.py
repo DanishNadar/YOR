@@ -11,22 +11,22 @@ profiles: dict[str, dict[str, Any]] = {
     "fast": {
         "video": {"intervalMs": 200.0}, "selection": {"mode": "adaptive", "minUtility": 0.25, "maxCount": 60},
         "sfm": {"maxImageSize": 1000, "maxFeatures": 4096}, "dense": {"workingWidth": 640, "voxelCount": 160, "neighbours": 1},
-        "triposr": {"resolution": 160}, "moge": {"resolutionLevel": 5, "maxSide": 640}, "mesh": {"targetFaces": 100000, "smoothIterations": 0},
+        "singleView": {"coarseSmoothing": 2, "unseenSmoothing": 10, "subdivisions": 0, "reliefStrength": 1.0, "reliefBand": 0.08, "reliefResolution": 512, "depthModel": "moge2-vits"}, "texture": {"size": 1024}, "triposr": {"resolution": 160}, "moge": {"resolutionLevel": 5, "maxSide": 640}, "mesh": {"targetFaces": 100000, "smoothIterations": 0},
     },
     "balanced": {
         "video": {"intervalMs": 50.0}, "selection": {"mode": "adaptive", "minUtility": 0.15, "maxCount": 150},
         "sfm": {"maxImageSize": 1600, "maxFeatures": 8192}, "dense": {"workingWidth": 960, "voxelCount": 256, "neighbours": 2},
-        "triposr": {"resolution": 256}, "moge": {"resolutionLevel": 9, "maxSide": 1024}, "mesh": {"targetFaces": 300000, "smoothIterations": 2},
+        "singleView": {"coarseSmoothing": 2, "unseenSmoothing": 10, "subdivisions": 1, "reliefStrength": 1.0, "reliefBand": 0.08, "reliefResolution": 1024, "depthModel": "moge2-vits"}, "texture": {"size": 2048}, "triposr": {"resolution": 256}, "moge": {"resolutionLevel": 9, "maxSide": 1024}, "mesh": {"targetFaces": 300000, "smoothIterations": 2},
     },
     "high-fidelity": {
         "video": {"intervalMs": 50.0}, "selection": {"mode": "adaptive", "minUtility": 0.08, "maxCount": 400},
         "sfm": {"maxImageSize": 2400, "maxFeatures": 16384}, "dense": {"workingWidth": 1400, "voxelCount": 384, "neighbours": 3},
-        "triposr": {"resolution": 320}, "moge": {"resolutionLevel": 9, "maxSide": 1600}, "mesh": {"targetFaces": 1000000, "smoothIterations": 1},
+        "singleView": {"coarseSmoothing": 2, "unseenSmoothing": 10, "subdivisions": 2, "reliefStrength": 1.0, "reliefBand": 0.08, "reliefResolution": 1536, "depthModel": "moge2-vitl", "depthMaxSide": 1600}, "texture": {"size": 4096}, "triposr": {"resolution": 256}, "moge": {"resolutionLevel": 9, "maxSide": 1600}, "mesh": {"targetFaces": 1000000, "smoothIterations": 1},
     },
     "research": {
         "video": {"intervalMs": 50.0}, "selection": {"mode": "adaptive", "minUtility": 0.0, "maxCount": None},
         "sfm": {"maxImageSize": 3200, "maxFeatures": 16384}, "dense": {"workingWidth": 1600, "voxelCount": 512, "neighbours": 3},
-        "triposr": {"resolution": 320}, "moge": {"resolutionLevel": 9, "maxSide": 2048}, "mesh": {"targetFaces": None, "smoothIterations": 0},
+        "singleView": {"coarseSmoothing": 2, "unseenSmoothing": 10, "subdivisions": 2, "reliefStrength": 1.0, "reliefBand": 0.08, "reliefResolution": 1536, "depthModel": "moge2-vitl", "depthMaxSide": 1600}, "texture": {"size": 4096}, "triposr": {"resolution": 320}, "moge": {"resolutionLevel": 9, "maxSide": 2048}, "mesh": {"targetFaces": None, "smoothIterations": 0},
         "keepIntermediates": True,
     },
 }

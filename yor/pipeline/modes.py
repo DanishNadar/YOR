@@ -18,13 +18,65 @@ from yor.reconstruction.pointmap import concatenateMeshes, gridMeshFromPointMap,
 
 
 def exportStage(ctx: JobContext, mesh: GeometryBundle, name: str, formats: list[str], stage: str = "export") -> list[str]:
-    paths = exportMesh(mesh, ctx.path("meshes", name), formats)
+    texture = bakeProjectedTexture(ctx, mesh) if mesh.metadata.get("textureProjection") and {"glb", "gltf"} & set(formats) else None
+    paths = exportMesh(mesh, ctx.path("meshes", name), formats, texture)
     for path in paths:
         ctx.addArtifact("mesh" if path.suffix != ".json" else "mesh-summary", path, stage, variant=name, format=path.suffix[1:])
     return [str(p) for p in paths]
 
 
-def finishMesh(ctx: JobContext, mesh: GeometryBundle, baseName: str) -> dict:
+# UV texture from the input photo, baked once on the coarse model surface and carried onto every exported variant
+def bakeProjectedTexture(ctx: JobContext, mesh: GeometryBundle):
+    from yor.reconstruction.texture import BakedTexture, PhotoCamera, prepareTexels, shadeTexels, transferAtlas
+
+    projection = mesh.metadata["textureProjection"]
+    if mesh.get("colors") is None:
+        return None
+    started = time.perf_counter()
+    scale = float(projection["scale"])
+    coarsePath = ctx.workDir / projection.get("coarseMesh", "missing")
+    coarse = GeometryBundle.load(coarsePath) if coarsePath.exists() else GeometryBundle(mesh.positions / scale, mesh.faces, attributes={k: v for k, v in mesh.attributes.items()})
+    cachePath = ctx.workDir / "meshes" / "texture_atlas.npz"
+    if cachePath.exists():
+        cached = np.load(cachePath)
+        baked = BakedTexture(cached["vertexMap"], cached["faces"], cached["uvs"], cached["image"], float(cached["photoFraction"]), cached["toneGain"].tolist(), cached["toneOffset"].tolist())
+        info = json.loads(str(cached["info"]))
+    else:
+        image = cv2.cvtColor(cv2.imread(str(ctx.workDir / projection["image"])), cv2.COLOR_BGR2RGB)
+        mask = cv2.imread(str(ctx.workDir / projection["mask"]), cv2.IMREAD_GRAYSCALE) > 127
+        camera = PhotoCamera(image, mask, np.asarray(projection["cameraPosition"], float), np.asarray(projection["cameraUp"], float), float(projection["fovyDegrees"]))
+        textureConfig = ctx.config.get("texture", {})
+        texels = prepareTexels(coarse.positions, coarse.faces, int(textureConfig.get("size", 2048)))
+        info = {"atlasSeconds": round(time.perf_counter() - started, 2)}
+        baked = shadeTexels(texels, coarse.get("colors"), coarse.get("provenance"), camera)
+        synthesis = textureConfig.get("synthesis", {})
+        if synthesis.get("enabled"):
+            from yor.reconstruction.synthesis import synthesizeViews
+
+            toned = np.clip(coarse.get("colors") * np.array(baked.toneGain) + np.array(baked.toneOffset), 0, 255)
+            views, info["synthesis"] = synthesizeViews(coarse.positions, coarse.faces, toned, camera, synthesis, ctx.config.get("seed", 0))
+            baked = shadeTexels(texels, coarse.get("colors"), coarse.get("provenance"), camera, views)
+        info["bakeSeconds"] = round(time.perf_counter() - started, 2)
+        np.savez_compressed(cachePath, vertexMap=baked.vertexMap, faces=baked.faces, uvs=baked.uvs, image=baked.image, photoFraction=baked.photoFraction, toneGain=baked.toneGain, toneOffset=baked.toneOffset, info=json.dumps(info))
+    unscaled = mesh.positions / scale
+    sameSurface = len(unscaled) == len(coarse.positions) and len(mesh.faces) == len(coarse.faces) and np.array_equal(mesh.faces, coarse.faces)
+    if not sameSurface:
+        transferStarted = time.perf_counter()
+        ratio = mesh.get("reliefRatio")
+        origin = np.asarray(projection["cameraPosition"], float)
+        onSurface = origin + (unscaled - origin) / ratio[:, None] if ratio is not None else unscaled
+        baked = transferAtlas(baked, coarse.positions, coarse.faces, unscaled, mesh.faces, onSurface)
+        info = {**info, "transferSeconds": round(time.perf_counter() - transferStarted, 2)}
+    mesh.metadata["texture"] = {
+        "size": int(baked.image.shape[0]), "photoTexelFraction": round(baked.photoFraction, 4), "seconds": round(time.perf_counter() - started, 2), **info,
+        "source": "input photo projected onto camera-facing surface; elsewhere " + ("adversarially synthesised views of the model colours (generative)" if "synthesis" in info else "TripoSR colour field, tone-matched (generative)"),
+        "toneGain": [round(v, 4) for v in baked.toneGain], "toneOffset": [round(v, 3) for v in baked.toneOffset],
+    }
+    return baked
+
+
+# preserveDetail skips decimation and smoothing, which would undo a detail stage that already ran
+def finishMesh(ctx: JobContext, mesh: GeometryBundle, baseName: str, preserveDetail: bool = False) -> dict:
     from yor.fusion.completion import measuredOnlyMesh
     from yor.reconstruction.fabrication import cleanMesh, decimate, makeWatertight, printabilityReport, smooth
 
@@ -33,9 +85,9 @@ def finishMesh(ctx: JobContext, mesh: GeometryBundle, baseName: str) -> dict:
 
     def optimize() -> dict:
         cleaned, stats = cleanMesh(mesh)
-        if meshConfig.get("targetFaces"):
+        if meshConfig.get("targetFaces") and not preserveDetail:
             cleaned = decimate(cleaned, meshConfig["targetFaces"])
-        if meshConfig.get("smoothIterations"):
+        if meshConfig.get("smoothIterations") and not preserveDetail:
             cleaned = smooth(cleaned, meshConfig["smoothIterations"])
         cleaned.save(ctx.path("meshes", f"{baseName}_optimized.npz"))
         return {"cleanup": stats, "faces": int(len(cleaned.faces))}
@@ -76,45 +128,111 @@ def finishMesh(ctx: JobContext, mesh: GeometryBundle, baseName: str) -> dict:
 
 
 def runSingleView(ctx: JobContext, inputs: list[Path]) -> dict:
-    from PIL import Image
-
-    from yor.models.adapters.triposr import TripoSrInput
-    from yor.models.registry import availability, getAdapter, modelSpecs
-
     validated = ctx.runStage("validation", lambda: validateAndPreserve(ctx, inputs))
     if len(validated["images"]) != 1:
         raise StageError("validation", f"single-view mode needs exactly one image, got {len(validated['images'])}", "use multi-image mode for several photos")
     imagePath = ctx.workDir / "observations" / "original" / validated["images"][0]
-
-    def inference() -> dict:
-        ctx.progress("reconstruction", None, "running TripoSR (no reliable percentage available)")
-        adapter = getAdapter("triposr")
-        bundle, info = adapter.run(TripoSrInput(Image.open(imagePath), resolution=ctx.config["triposr"]["resolution"]))
-        info["prepared"].save(ctx.path("masks", "prepared_input.png"))
-        cv2.imwrite(str(ctx.path("masks", "foreground.png")), info["mask"].astype(np.uint8) * 255)
-        bundle.metadata.pop("preparedImage", None)
-        scaleNote = "unknown"
-        if availability(modelSpecs["moge2-vits"])["available"]:
-            scaleNote = estimateObjectScale(ctx, bundle, imagePath, info["mask"])
-        bundle.save(ctx.path("meshes", "raw.npz"))
-        ctx.addArtifact("mask", ctx.workDir / "masks" / "foreground.png", "reconstruction")
-        return {"timings": {k: v for k, v in info.items() if k.endswith("Seconds")}, "geometry": bundle.summary(), "scale": scaleNote}
-
-    inferred = ctx.runStage("reconstruction", inference)
+    inferred = ctx.runStage("reconstruction", lambda: singleViewReconstruction(ctx, imagePath))
+    detail = ctx.runStage("detail-transfer", lambda: singleViewDetail(ctx, imagePath))
     mesh = GeometryBundle.load(ctx.workDir / "meshes" / "raw.npz")
-    return {"inference": inferred, **finishMesh(ctx, mesh, "object")}
+    return {"inference": inferred, "detail": detail, **finishMesh(ctx, mesh, "object", preserveDetail=True)}
+
+
+def singleViewReconstruction(ctx: JobContext, imagePath: Path) -> dict:
+    from PIL import Image
+
+    from yor.models.adapters.triposr import TripoSrInput
+    from yor.models.registry import getAdapter
+
+    ctx.progress("reconstruction", None, "running TripoSR (no reliable percentage available)")
+    adapter = getAdapter("triposr")
+    single = ctx.config.get("singleView", {})
+    bundle, info = adapter.run(TripoSrInput(Image.open(imagePath), resolution=ctx.config["triposr"]["resolution"], foregroundRatio=single.get("foregroundRatio", 0.85)))
+    info["prepared"].save(ctx.path("masks", "prepared_input.png"))
+    cv2.imwrite(str(ctx.path("masks", "foreground.png")), info["mask"].astype(np.uint8) * 255)
+    bundle.metadata.pop("preparedImage", None)
+    bundle.save(ctx.path("meshes", "triposr_raw.npz"))
+    ctx.addArtifact("mask", ctx.workDir / "masks" / "foreground.png", "reconstruction")
+    return {"timings": {k: v for k, v in info.items() if k.endswith("Seconds")}, "geometry": bundle.summary(), "preparedFrame": info["frame"]}
+
+
+# Custom detail stage: Taubin-clean the marching-cubes surface, subdivide, and move what the photo saw to the photo's monocular relief
+def singleViewDetail(ctx: JobContext, imagePath: Path) -> dict:
+    from yor.models.adapters.triposr import inputCameraPosition, inputFovyDegrees
+    from yor.models.registry import availability, getAdapter, modelSpecs
+    from yor.reconstruction.fabrication import smooth
+    from yor.reconstruction.relief import displaceAlongRays, reliefField, resampleToPrepared, smoothUnseen, subdivideMidpoint
+    from yor.reconstruction.texture import PhotoCamera
+
+    single = ctx.config.get("singleView", {})
+    timings: dict = {}
+    started = time.perf_counter()
+    bundle = GeometryBundle.load(ctx.workDir / "meshes" / "triposr_raw.npz")
+    frame = bundle.metadata["preparedFrame"]
+    if single.get("coarseSmoothing"):
+        bundle = smooth(bundle, single["coarseSmoothing"])
+    bundle.save(ctx.path("meshes", "coarse.npz"))
+    timings["coarseSeconds"] = time.perf_counter() - started
+
+    image = cv2.cvtColor(cv2.imread(str(imagePath)), cv2.COLOR_BGR2RGB)
+    depthModel = single.get("depthModel", "moge2-vits")
+    scene = None
+    if availability(modelSpecs[depthModel])["available"]:
+        started = time.perf_counter()
+        ctx.progress("detail-transfer", None, f"running {depthModel} on the original photo")
+        scene = getAdapter(depthModel).run(image, resolutionLevel=ctx.config["moge"]["resolutionLevel"], maxSide=single.get("depthMaxSide", ctx.config["moge"]["maxSide"]))
+        timings["depthSeconds"] = time.perf_counter() - started
+    foreground = cv2.imread(str(ctx.workDir / "masks" / "foreground.png"), cv2.IMREAD_GRAYSCALE) > 127
+
+    relief: dict = {"applied": False, "reason": f"{depthModel} not installed" if scene is None else "disabled"}
+    coarse = bundle
+    for _ in range(int(single.get("subdivisions", 0))):
+        bundle = subdivideMidpoint(bundle)
+    bundle.setAttribute("reliefRatio", np.ones(len(bundle.positions)))
+    if scene is not None and single.get("reliefStrength", 0) > 0:
+        started = time.perf_counter()
+        side = int(single.get("reliefResolution", 1024))
+        camera = PhotoCamera(np.zeros((side, side, 3), np.uint8), np.ones((side, side), bool), inputCameraPosition, np.array([0.0, 0.0, 1.0]), inputFovyDegrees)
+        _, _, _, modelDistance = camera.cast(coarse.positions, coarse.faces, side)
+        distanceMap = np.full(scene.mask.shape, np.nan)
+        distanceMap[scene.mask] = np.linalg.norm(scene.points.positions, axis=1)
+        photoDistance = resampleToPrepared(distanceMap, (image.shape[1], image.shape[0]), frame, side)
+        mask = cv2.resize(foreground.astype(np.uint8), (side, side), interpolation=cv2.INTER_NEAREST).astype(bool)
+        change, weight, relief = reliefField(modelDistance, photoDistance, mask, float(single.get("reliefBand", 0.08)))
+        if relief["applied"]:
+            diagonal = float(np.linalg.norm(np.ptp(coarse.positions, axis=0)))
+            bundle.positions, ratio = displaceAlongRays(bundle.positions, bundle.faces, camera, change, weight, modelDistance, float(single["reliefStrength"]), 0.03 * diagonal)
+            bundle.setAttribute("reliefRatio", ratio)
+            relief.update({"strength": single["reliefStrength"], "displacedVertices": int((np.abs(ratio - 1) > 1e-6).sum()), "meanAbsChange": float(np.abs(np.linalg.norm(bundle.positions - inputCameraPosition, axis=1) * (1 - 1 / ratio)).mean())})
+            np.savez_compressed(ctx.path("meshes", "relief_field.npz"), change=change, weight=weight, modelDistance=modelDistance, photoDistance=photoDistance)
+        timings["reliefSeconds"] = time.perf_counter() - started
+    if single.get("unseenSmoothing"):
+        started = time.perf_counter()
+        bundle = smoothUnseen(bundle, int(single["unseenSmoothing"]))
+        timings["unseenSmoothSeconds"] = time.perf_counter() - started
+    bundle.metadata["detailTransfer"] = {"model": depthModel, "subdivisions": int(single.get("subdivisions", 0)), "unseenSmoothing": int(single.get("unseenSmoothing", 0)), **relief}
+
+    unscaledHeight = float(np.ptp(bundle.positions[:, 2]))
+    scaleNote = estimateObjectScale(bundle, scene, foreground, frame, (image.shape[1], image.shape[0])) if scene is not None else "unknown: no monocular depth model"
+    bundle.metadata["textureProjection"] = {
+        "image": "masks/prepared_input.png", "mask": "masks/foreground.png", "coarseMesh": "meshes/coarse.npz", "cameraPosition": inputCameraPosition.tolist(), "cameraUp": [0.0, 0.0, 1.0],
+        "fovyDegrees": inputFovyDegrees, "scale": float(np.ptp(bundle.positions[:, 2])) / unscaledHeight if unscaledHeight > 0 else 1.0,
+    }
+    bundle.save(ctx.path("meshes", "raw.npz"))
+    return {"timings": timings, "relief": relief, "scale": scaleNote, "faces": int(len(bundle.faces)), "vertices": int(len(bundle.positions))}
 
 
 # Monocular depth constraint: MoGe's metric pointmap of the masked object sets an estimated physical size (never "calibrated")
-def estimateObjectScale(ctx: JobContext, bundle: GeometryBundle, imagePath: Path, mask: np.ndarray) -> str:
-    from yor.models.registry import getAdapter
-
-    image = cv2.cvtColor(cv2.imread(str(imagePath)), cv2.COLOR_BGR2RGB)
-    scene = getAdapter("moge2-vits").run(image, resolutionLevel=ctx.config["moge"]["resolutionLevel"], maxSide=ctx.config["moge"]["maxSide"])
-    objectMask = cv2.resize(mask.astype(np.uint8), (scene.mask.shape[1], scene.mask.shape[0]), interpolation=cv2.INTER_NEAREST).astype(bool)
-    # TripoSR recentres/rescales the foreground, so the mask only applies when it covers the original framing
-    if objectMask.shape != scene.mask.shape or objectMask.mean() < 0.01:
-        return "skipped: foreground mask unusable"
+def estimateObjectScale(bundle: GeometryBundle, scene, foreground: np.ndarray, frame: dict, originalSize: tuple[int, int]) -> str:
+    # The foreground mask lives in TripoSR's recentred frame; map every depth pixel back into it
+    height, width = scene.mask.shape
+    columns = (np.arange(width) + 0.5) * originalSize[0] / width - frame["offsetX"]
+    rows = (np.arange(height) + 0.5) * originalSize[1] / height - frame["offsetY"]
+    inside = (columns[None, :] >= 0) & (columns[None, :] < foreground.shape[1]) & (rows[:, None] >= 0) & (rows[:, None] < foreground.shape[0])
+    objectMask = np.zeros((height, width), bool)
+    rowIndex = np.clip(rows.astype(int), 0, foreground.shape[0] - 1)
+    columnIndex = np.clip(columns.astype(int), 0, foreground.shape[1] - 1)
+    objectMask[inside] = foreground[np.ix_(rowIndex, columnIndex)][inside]
     pointMap = np.full(scene.mask.shape + (3,), np.nan)
     pointMap[scene.mask] = scene.points.positions
     objectPoints = pointMap[objectMask & scene.mask]
@@ -125,8 +243,7 @@ def estimateObjectScale(ctx: JobContext, bundle: GeometryBundle, imagePath: Path
     meshHeight = np.ptp(bundle.positions[:, 2])
     if meshHeight <= 0 or visibleHeight <= 0:
         return "skipped: degenerate extent"
-    scale = float(visibleHeight / meshHeight)
-    bundle.positions = bundle.positions * scale
+    bundle.positions = bundle.positions * float(visibleHeight / meshHeight)
     bundle.units = Units.METER
     bundle.metricCalibrated = False
     bundle.scaleSource = f"estimated from MoGe-2 monocular metric depth (height {visibleHeight:.3f} m); not calibrated"

@@ -371,6 +371,26 @@ It returns `printReady: false` with a reason whenever any check fails. An uncali
 
 **Single-view (objects).** The background is removed, TripoSR [Tochilkin et al. 2024] predicts a triplane NeRF, and marching cubes extracts the mesh. Each vertex is then tested for **visibility from the input camera** by ray casting. Visible vertices become `MONOCULAR_ESTIMATED` (confidence 0.5); hidden ones become `GENERATIVE` (confidence 0.15). If MoGe-2 is installed, the object's visible height in its metric point map sets an *estimated* physical size, recorded as `scaleSource` and never marked calibrated (Figure 1).
 
+**Photo-projected texture.** TripoSR's colour field is sampled once per vertex, so a 110k-face mesh carries about 55k colours. That is too few for fur, print or whiskers, and the colours drift in tone from the photo. At export, YOR bakes a UV texture instead (`yor/reconstruction/texture.py`). xatlas [Young 2018] unwraps the mesh into one atlas: 1024² (`fast`), 2048² (`balanced`) or 4096² (`high-fidelity`). Every texel is mapped back to its 3D point $X$ and projected through TripoSR's conditioning camera. That camera's convention (position $(1.9,0,0)$, FOV 40°, image right $=+y$) was checked empirically: projected photo colours correlate with the model's own vertex colours at $r=0.87$. Each texel blends the photo and the model colour:
+
+$$
+c_{\text{texel}} = w\,I(\pi(X)) + (1-w)\,(g \odot c_{\text{model}} + o),\qquad w = s(\mathbf n\!\cdot\!\mathbf v)\; s\!\left(\textstyle\sum_i b_i\,\text{seen}_i\right) M(\pi(X))
+$$
+
+Here $s$ is a smoothstep, $\mathbf n\cdot\mathbf v$ is facing toward the camera, $\text{seen}_i$ is the ray-cast visibility of the face's vertices, $M$ is the eroded foreground mask, and $(g,o)$ is a per-channel gain and offset fitted where $w>0.8$. The surface the photo saw gets the photo's pixels. The invented back keeps the model's colours, matched in tone but never copied from the photo, and its provenance label is unchanged. The GLB carries the texture and also keeps per-vertex colours as `_color` for clients that cannot decode embedded images (the React Native viewer).
+
+![Baked texture vs vertex colours](docs/figures/single-view-texture.png)
+
+*Figure 1b. The same TripoSR mesh rendered without shading, by ray casting. (b, d) TripoSR's per-vertex colours. (c, e) The baked texture. From the input view, the texture reproduces the photo at 33.96 dB against 18.13 dB for vertex colours (SSIM 0.918 vs 0.576, inside the foreground). From the side, detail survives on the seen surface and fades to the model's colours where the camera saw the surface at a grazing angle.*
+
+**Frequency-split relief transfer.** TripoSR gets the overall shape roughly right but loses fine relief and leaves marching-cubes terraces. MoGe-2, run on the original full-resolution photo, recovers fine relief on the side the camera saw, up to an affine ambiguity. YOR combines them in the input camera's ray-distance domain (`yor/reconstruction/relief.py`):
+
+$$
+D_{\text{target}} = G_\sigma * D_{\text{model}} + \big(\hat D_{\text{photo}} - G_\sigma * \hat D_{\text{photo}}\big),\qquad \hat D_{\text{photo}} = a\,D_{\text{photo}} + b
+$$
+
+Here $(a,b)$ is a robust (MAD-rejecting) affine fit of MoGe-2's distance to TripoSR's, and $\sigma$ = 0.08 × the image side. The photo detail is tanh-limited, and its weight fades around depth jumps such as hair against the background. The mesh is midpoint-subdivided, then each visible, camera-facing vertex moves along its camera ray to $D_{\text{target}}$. Moving along rays keeps the photo texture aligned. Vertices the photo did not see keep the `GENERATIVE` label, and extra Taubin smoothing is applied to them only. On four rendered models with known shape, this raises the camera-facing F-score at 1 % of the diagonal from 0.449 to 0.494 and normal consistency from 0.767 to 0.783 (§5.7).
+
 **Scene (environments).** MoGe-2 [Wang et al. 2025] predicts an affine-invariant point map with a metric scale and normals. The pixel grid is triangulated, and any quad whose corner depths differ by more than 4% is cut, so occlusion boundaries do not become "rubber sheets".
 
 ![MoGe-2 depth against ground truth](docs/figures/scene-depth.png)
@@ -431,12 +451,12 @@ It is intended as a stand-in for the information gain $H(G) - H(G\mid I_S)$, **b
 
 | Variant | Registered | Reproj. (px) | Chamfer L1 | Prec. @2 cm | F @2 cm | F @5 cm | F @10 cm | Cam. RMSE | Wall (cold) |
 |---|---|---|---|---|---|---|---|---|---|
-| 50 ms + utility | 10/10 | 0.326 | 0.114 | 0.744 | 0.563 | 0.671 | 0.731 | 0.0028 | 29 s |
-| 100 ms + utility | 12/12 | 0.337 | **0.091** | 0.785 | **0.588** | **0.732** | **0.789** | 0.0017 | 27 s |
-| 200 ms + utility | 11/11 | 0.329 | 0.103 | 0.751 | 0.541 | 0.713 | 0.769 | **0.0007** | 24 s |
-| 50 ms + uniform (10) | 9/10 | 0.346 | 0.153 | **0.812** | 0.418 | 0.554 | 0.627 | 0.0014 | 23 s |
+| 50 ms + utility | 10/10 | 0.326 | 0.113 | 0.746 | 0.565 | 0.674 | 0.732 | 0.0027 | 29 s |
+| 100 ms + utility | 12/12 | 0.337 | **0.090** | 0.782 | **0.589** | **0.733** | **0.788** | 0.0017 | 27 s |
+| 200 ms + utility | 11/11 | 0.329 | 0.105 | 0.753 | 0.539 | 0.715 | 0.771 | **0.0007** | 26 s |
+| 50 ms + uniform (10) | 9/10 | 0.344 | 0.142 | **0.808** | 0.432 | 0.579 | 0.650 | 0.0013 | 27 s |
 
-*Table 1. Utility selection registers every keyframe it picks and recovers more surface than uniform selection with the same budget (F @5 cm 0.67–0.73 vs 0.55). Uniform selection is slightly more precise but covers less. Differences between intervals are within what one seed can resolve; do not read the 100 ms row as a trend.*
+*Table 1. Utility selection registers every keyframe it picks and recovers more surface than uniform selection with the same budget (F @5 cm 0.67–0.73 vs 0.58). Uniform selection is slightly more precise but covers less. Differences between intervals are within what one seed can resolve; do not read the 100 ms row as a trend.*
 
 ### 5.2 Is fused confidence informative?
 
@@ -471,14 +491,14 @@ The TSDF confidence $W/(W+1)$ should be higher where the surface is more accurat
 
 SceauxCastle (11 images; selection keeps 8). For the blur variants, 3 images got seeded `motionBlur` at severity 0.8 (applied to copies).
 
-| Variant | Registered | Reproj. (px) | Sparse points | Mean track | GIY proxy |
+| Variant (3 seeds) | Registered | Reproj. (px) | GIY proxy | F@1 % against the clean run | Wall s |
 |---|---|---|---|---|---|
-| clean, soft | 8/8 | 0.279 | 3223 | 4.29 | 0.476 |
-| blur, soft | 8/8 | 0.273 | 3443 | 4.03 | 0.440 |
-| blur, hard | 8/8 | 0.274 | 3440 | 4.04 | 0.440 |
-| blur, anomaly off | 8/8 | 0.290 | 3127 | 4.09 | 0.445 |
+| clean, soft | 8/8 | 0.277 ± 0.005 | 0.432 ± 0.007 | – | 30.8 ± 1.4 |
+| blur, soft | 8/8 | 0.290 ± 0.022 | 0.423 ± 0.006 | 0.970 ± 0.016 | 24.8 ± 2.6 |
+| blur, hard | 8/8 | 0.288 ± 0.019 | 0.428 ± 0.011 | 0.969 ± 0.015 | 26.0 ± 3.3 |
+| blur, anomaly off | 8/8 | 0.298 ± 0.013 | 0.416 ± 0.012 | 0.962 ± 0.019 | 28.1 ± 3.6 |
 
-*Table 3. The ablation machinery works end to end, but this experiment supports **no** claim that anomaly weighting improves the reconstruction. COLMAP registered every blurred image anyway, and the dataset has no ground-truth surface.*
+*Table 3. Each blurred run is compared with the clean run of the same seed after aligning them on their shared cameras. All variants stay within 3–4 % of the clean surface, and the differences are inside one standard deviation. COLMAP registered every blurred image anyway, so on real images this experiment supports **no** claim that anomaly weighting helps. The synthetic version with ground truth is in §5.8.*
 
 ### 5.5 Deployed system, end to end
 
@@ -492,6 +512,60 @@ The same pipeline runs in production: a Vercel web app and FastAPI function, and
 ### 5.6 Learned temporal anomaly model
 
 A GRU forecaster was trained on 120 frames from two synthetic videos and evaluated on an independent orbit (seed 1) in which 15% of frames were corrupted with the real corruption functions (8 positives). ROC-AUC: **GRU 0.985, Mahalanobis 0.990**. Both detect these per-frame corruptions; with 8 positives the gap is noise. The GRU's potential advantage, temporal inconsistency, is not exercised by independent per-frame corruptions.
+
+### 5.7 Single-image study: relief, texture and adversarial synthesis
+
+Ten images were tested across 17 geometry and 5 texture configurations: four renders of models with known shape, three TripoSR examples and three local photos. All runs were cold, on CPU. The full write-up is [docs/research/single-view-study.md](docs/research/single-view-study.md), recommended settings are in [docs/research/single-view-best-practices.md](docs/research/single-view-best-practices.md), and generated tables are in [docs/research/single-view-tables.md](docs/research/single-view-tables.md).
+
+| Geometry (mean over four objects with known shape) | F@1 % | Front F@1 % | Front normal consistency | Relief time |
+|---|---|---|---|---|
+| raw TripoSR | 0.360 | 0.449 | 0.767 | – |
+| relief, band 0.02 | 0.366 | 0.457 | 0.779 | 29 s |
+| **relief, band 0.08 (default)** | 0.375 | **0.494** | **0.783** | 48 s |
+| relief, band 0.25 | **0.383** | 0.480 | 0.776 | 227 s |
+
+| Texture (mean over ten images, input view) | PSNR dB | SSIM |
+|---|---|---|
+| TripoSR vertex colours | 17.16 | 0.457 |
+| photo-projected, 2048² | **31.00** | **0.893** |
+| photo-projected, 4096² | 30.90 | 0.892 |
+
+| Synthesis hold-out (35 % of seen surface, ten images) | PSNR dB | HF ratio (1 = photo) | Patch SWD |
+|---|---|---|---|
+| TripoSR colours | **16.75** | 0.56 | 22.4 |
+| L1 generator | 16.33 | 0.60 | 21.8 |
+| L1 + adversarial | 15.54 | **0.97** | **17.3** |
+
+*Table 4. Relief helps most on the surface the photo saw. A band of 0.25 helps hard-surface objects but flattens rounded ones, so it is an opt-in. Projecting the photo is the largest single quality gain (+13.8 dB). Adversarial synthesis restores photo-like detail statistics but is less faithful, which is the perception–distortion trade-off [Blau and Michaeli 2018]; it is therefore off by default. TripoSR resolution 320 gave no gain over 256 at about twice the extraction time.*
+
+
+### 5.8 Time and quality of every ablation
+
+All configs in `configs/experiments/` were rerun cold on 2026-12-16 (run directories deleted first, so no cached stages). Means ± sample SD are over seeds. The per-run data is in `docs/research/data/*.csv`, and all tables are in [docs/research/ablation-tables.md](docs/research/ablation-tables.md) (`scripts/analyze_experiments.py`).
+
+![Ablation time vs quality](docs/figures/ablation-time-quality.png)
+
+*Figure 13. Quality against cold wall time for each ablation. Error bars show ±1 SD over three seeds where available.*
+
+| Study | Variant | Wall s | Quality | Note |
+|---|---|---|---|---|
+| anomaly-synthetic (orbit, 30 % blurred, true shape) | clean, soft | 26.8 ± 2.3 | F@5 cm 0.615 ± 0.020 | reference |
+| | blur, soft | 30.3 ± 6.6 | F@5 cm 0.633 ± 0.007 | |
+| | blur, hard | 62.0 ± 18.4 | F@5 cm 0.636 ± 0.018 | |
+| | blur, anomaly off | 33.4 ± 11.5 | F@5 cm 0.598 ± 0.043; camera RMSE 0.0037 vs 0.0025 | most variable |
+| anomaly-fusion (SceauxCastle, 3 seeds) | blur soft / hard / off | 24.8 / 26.0 / 28.1 | F@1 % against the clean run: 0.970 / 0.969 / 0.962 | within noise |
+| profiles (orbit video, true shape) | fast | 105 | F@5 cm 0.716, Chamfer 0.104 | 60k faces |
+| | balanced | 333 | F@5 cm 0.757, Chamfer 0.087 | 169k faces |
+| | high-fidelity | 1,040 | F@5 cm 0.771, Chamfer 0.080 | 388k faces |
+| single-view (chair / teapot) | fast | 190 / 65 | texture PSNR 33.3 / 31.0 dB | |
+| | balanced | 750 / 448 | 34.0 / 31.0 dB | slowest run hit 422 s in mesh validation |
+| | high-fidelity | 294 / 278 | 34.0 / 30.7 dB | 1.3 M faces with relief |
+
+*Table 5.*
+
+- **Anomaly weighting.** With ground truth, weighting blurred frames (soft or hard) slightly beats turning anomaly handling off: F@5 cm 0.633–0.636 against 0.598, and camera error 0.0025 against 0.0037. The spread over three seeds overlaps, so this is suggestive, not significant. Hard rejection doubled the wall time in this run.
+- **Video profiles.** Each step up buys a few points of F-score for about 3× the time.
+- **Single-view timings.** These vary more between runs than between profiles. TripoSR extraction varied 2× for the same input and resolution, and one balanced run spent 422 s in mesh validation. Treat single-run CPU timings on this machine as ±50 %.
 
 ---
 
@@ -626,10 +700,12 @@ Status of every component, with evidence: [IMPLEMENTATION_STATUS.md](IMPLEMENTAT
 
 ## 10. References
 
+- Blau, Y., Michaeli, T. *The Perception-Distortion Tradeoff.* CVPR 2018.
 - Cho, K. et al. *Learning Phrase Representations using RNN Encoder–Decoder for Statistical Machine Translation.* EMNLP 2014.
 - Collins, T., Bartoli, A. *Infinitesimal Plane-Based Pose Estimation.* IJCV 2014.
 - Curless, B., Levoy, M. *A Volumetric Method for Building Complex Models from Range Images.* SIGGRAPH 1996.
 - Hirschmüller, H. *Stereo Processing by Semiglobal Matching and Mutual Information.* TPAMI 2008.
+- Isola, P. et al. *Image-to-Image Translation with Conditional Adversarial Networks.* CVPR 2017.
 - Julier, S., Uhlmann, J. *A Non-divergent Estimation Algorithm in the Presence of Unknown Correlations.* ACC 1997.
 - Kazhdan, M., Hoppe, H. *Screened Poisson Surface Reconstruction.* ACM TOG 2013.
 - Kroeger, T. et al. *Fast Optical Flow using Dense Inverse Search.* ECCV 2016.
@@ -637,12 +713,16 @@ Status of every component, with evidence: [IMPLEMENTATION_STATUS.md](IMPLEMENTAT
 - Liu, F. T., Ting, K. M., Zhou, Z.-H. *Isolation Forest.* ICDM 2008.
 - Lorensen, W., Cline, H. *Marching Cubes: A High Resolution 3D Surface Construction Algorithm.* SIGGRAPH 1987.
 - Lugaresi, C. et al. *MediaPipe: A Framework for Building Perception Pipelines.* arXiv 2019.
+- Miyato, T. et al. *Spectral Normalization for Generative Adversarial Networks.* ICLR 2018.
 - Olson, E. *AprilTag: A Robust and Flexible Visual Fiducial System.* ICRA 2011.
 - Rousseeuw, P., Van Driessen, K. *A Fast Algorithm for the Minimum Covariance Determinant Estimator.* Technometrics 1999.
 - Schönberger, J. L., Frahm, J.-M. *Structure-from-Motion Revisited.* CVPR 2016.
 - Schönberger, J. L. et al. *Pixelwise View Selection for Unstructured Multi-View Stereo.* ECCV 2016.
 - Shade, J. et al. *Layered Depth Images.* SIGGRAPH 1998.
+- Taubin, G. *A Signal Processing Approach to Fair Surface Design.* SIGGRAPH 1995.
 - Telea, A. *An Image Inpainting Technique Based on the Fast Marching Method.* J. Graphics Tools 2004.
 - Tochilkin, D. et al. *TripoSR: Fast 3D Object Reconstruction from a Single Image.* arXiv 2024.
 - Umeyama, S. *Least-Squares Estimation of Transformation Parameters Between Two Point Patterns.* TPAMI 1991.
 - Wang, R. et al. *MoGe-2: Accurate Monocular Geometry with Metric Scale and Sharp Details.* arXiv 2025.
+- Wang, Z., Bovik, A. C., Sheikh, H. R., Simoncelli, E. P. *Image Quality Assessment: From Error Visibility to Structural Similarity.* IEEE TIP 2004.
+- Young, J. *xatlas: Mesh Parameterization / UV Unwrapping Library.* github.com/jpcy/xatlas, 2018.

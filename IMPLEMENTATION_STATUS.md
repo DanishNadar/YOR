@@ -7,13 +7,13 @@ Status values:
 - **IN_PROGRESS**: partially built.
 - **NOT_STARTED**: not built.
 
-The verification machine is Windows 11 on ARM64 (Snapdragon X Elite, 12 cores, 32 GB RAM, Adreno GPU, no CUDA). It uses x64 Python 3.11 under emulation, Node 26 and ffmpeg 8.1. There is no Docker, Java/Android SDK, C++ compiler, COLMAP binary or OpenMVS. Last updated 2026-12-09.
+The verification machine is Windows 11 on ARM64 (Snapdragon X Elite, 12 cores, 32 GB RAM, Adreno GPU, no CUDA). It uses x64 Python 3.11 under emulation, Node 26 and ffmpeg 8.1. There is no Docker, Java/Android SDK, C++ compiler, COLMAP binary or OpenMVS. Last updated 2026-12-16.
 
 ## Reconstruction modes
 
 | Mode | Status | Evidence / notes |
 |---|---|---|
-| A: one-shot object (TripoSR) | VERIFIED | `chair.png`: 17 s inference and 18 s extraction on CPU. Faces not visible in the input are labelled `GENERATIVE`, visible ones `MONOCULAR_ESTIMATED`. The MoGe height estimate (1.164 m) is marked *uncalibrated*. The fabrication run flags self-intersections honestly. |
+| A: one-shot object (TripoSR) | VERIFIED | `chair.png`: 17 s inference and 18 s extraction on CPU. Faces not visible in the input are labelled `GENERATIVE`, visible ones `MONOCULAR_ESTIMATED`. The MoGe height estimate (1.164 m) is marked *uncalibrated*. The fabrication run flags self-intersections honestly. `high-fidelity` end to end on three local photos (2026-12-16): 742–1,580 s, 1.1–1.8 M faces with relief detail and a 4096² photo texture; metric height from MoGe-2 was wrong by 2–4× on close-up portraits (still marked uncalibrated). |
 | A: one-shot object (InstantMesh) | BLOCKED | Needs CUDA and nvdiffrast (non-commercial). The adapter is written (`adapters/instantmesh.py`) but not run. |
 | B: single-image scene (MoGe-2) | VERIFIED | Synthetic frame against ray-cast ground truth (2026-12-15): AbsRel 0.046 median-scaled, 0.056 unscaled; δ<1.25 0.976. The predicted focal length was 338.7 px against a true 415.7 px, so lateral 3D positions carry that error. `scene_surface` holds visible surfaces only. |
 | B: layered occlusion completion | VERIFIED (1 synthetic frame) | `scene_surface_completed` fills background hidden behind objects (grey closing; interpolation only), labelled `INTERPOLATED`. On the synthetic frame, hidden-floor AbsRel against the analytic ground plane is 0.020 median and 0.057 at the 90th percentile (19,594 pixels), against 0.028 for the visible floor. Also checked on a real handheld photo: it fills the floor hole behind the subject. Complex hidden geometry is not recoverable from one view. |
@@ -46,6 +46,9 @@ The verification machine is Windows 11 on ARM64 (Snapdragon X Elite, 12 cores, 3
 | Weighted TSDF with measured / monocular / generative channels | VERIFIED | The dense stage in modes C/D/E. |
 | Adaptive evidence–prior objective | IMPLEMENTED_UNVERIFIED | `fusion/adaptive.py`, unit-tested on grids. Progressive mode uses nearest-neighbour replacement instead. |
 | Missing-data recovery (measured-only vs completed) | VERIFIED | Both variants are exported. Completed surfaces are labelled `INTERPOLATED` / `REPAIR_GENERATED`. |
+| Photo-projected UV texture (single-view) | VERIFIED | 10-image study (2026-12-16): from the input view, PSNR 31.0 dB / SSIM 0.89 against 17.2 dB / 0.46 for TripoSR vertex colours. Baked once on the coarse mesh and transferred to the detailed mesh. GLB carries the texture plus `_color`. See `docs/research/single-view-study.md`. |
+| Frequency-split relief transfer (TripoSR low-pass + MoGe-2 high-pass) | VERIFIED (synthetic ground truth) | Four rendered models with true shape: front F@1% 0.449 to 0.494, front normal consistency 0.767 to 0.783 against raw TripoSR (band 0.08, 2 subdivisions). Hard-surface objects gain more with band 0.25; rounded ones lose. |
+| Adversarial detail synthesis (per-job PatchGAN fit) | VERIFIED, off by default | Hold-out on 10 images: high-frequency ratio 0.97 (photo = 1) and lowest patch SWD on 6/10, but −1.2 dB PSNR against TripoSR colours. A rendering option only; never enabled through the API; weights discarded after the job. |
 
 ## Platform
 
@@ -65,6 +68,11 @@ The verification machine is Windows 11 on ARM64 (Snapdragon X Elite, 12 cores, 3
 | iOS build | BLOCKED | Needs macOS/Xcode or EAS with an Apple developer account. |
 | Vercel deployment of the web app | VERIFIED | https://yor-silk.vercel.app, built with `NEXT_PUBLIC_API_URL=https://yor-api.vercel.app` (checked in the served bundle); CORS preflight from that origin passes. Not driven in a browser against production. |
 | Production backend (Vercel Function + Sandbox worker) | VERIFIED (CPU) | https://yor-api.vercel.app. Live end-to-end on 2026-12-15, from the web origin: register, upload, plan, job in a Sandbox, artifacts, STL export (in a Sandbox), `.yor` archive, metrics, account delete. Single-view (TripoSR): completed in 82 s with 7 artifacts. Video (synthetic orbit, 6 s): completed in 41 s with 35 artifacts and 11 COLMAP-registered images (mean reprojection 0.33 px). Multi-image and face modes not run live. Hobby Sandbox CPU allowance limits volume. |
+
+## Test run (2026-12-16)
+
+- `pytest`: 66 passed in 128 s. This covers unit tests (including relief transfer and texture baking), API integration and the video pipeline on the synthetic orbit; model tests are excluded.
+- `apps/web`: `tsc --noEmit` and `next build` pass. `apps/mobile`: `tsc --noEmit` passes.
 
 ## Test run (2026-12-09)
 

@@ -92,5 +92,35 @@
   "visibleFloorAbsRelMedian": 0.027666616402107533,
   "depthScale": 0.9713017221949674,
   "note": "per-pixel depth along the true camera rays; the hidden truth is the analytic ground plane y=-0.5, so pixels whose hidden surface is another object count as errors"
+ },
+ "texture": {
+  "silhouetteIou": 0.8295363338889918,
+  "comparedPixels": 53096,
+  "renderSide": 512,
+  "vertexColourPsnr": 18.131004103532838,
+  "vertexColourSsim": 0.5762679006629629,
+  "texturePsnr": 33.955996759701435,
+  "textureSsim": 0.9184062773724873,
+  "textureSize": 2048,
+  "caveat": "the texture is projected from this photo, so colour scores measure fidelity on the seen side, not accuracy of unseen surfaces",
+  "texture": {
+   "size": 2048,
+   "photoTexelFraction": 0.2899,
+   "seconds": 125.31,
+   "atlasSeconds": 106.56,
+   "bakeSeconds": 116.86,
+   "transferSeconds": 6.6,
+   "source": "input photo projected onto camera-facing surface; elsewhere TripoSR colour field, tone-matched (generative)",
+   "toneGain": [
+    0.9453,
+    0.9737,
+    0.9838
+   ],
+   "toneOffset": [
+    17.11,
+    13.434,
+    12.49
+   ]
+  }
  }
 }

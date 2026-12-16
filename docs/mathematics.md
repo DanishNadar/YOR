@@ -140,6 +140,18 @@ Scene mode adds a labelled background layer behind foreground objects:
 3. A pixel is filled only when observed background lies on both sides of it along its row or its column (interpolation, never extrapolation).
 4. Layer vertices sit at B along each pixel ray, with Telea-inpainted colour, provenance `INTERPOLATED` and confidence 0.1. The result is exported as `scene_surface_completed`; `scene_surface` stays visible-only.
 
+## Photo-projected texture (`yor/reconstruction/texture.py`)
+
+Single-view meshes keep TripoSR's per-vertex colours, which are smooth at roughly 55k vertices. At export, a UV texture is baked instead:
+
+1. xatlas parametrises the mesh (one chart-growing pass, cost cap 8, 2-texel padding) into an atlas of side S: 1024, 2048 or 4096 by profile. Face order is preserved, so every texel inherits a face index and barycentrics (b₀, b₁, b₂) from a rasterised face-id map.
+2. Each texel's 3D point X = Σ bᵢ Vᵢ is projected through TripoSR's conditioning camera: position (1.9, 0, 0), looking at the origin, up +z, vertical FOV 40°, with image right = +y. Positions are divided by the stored MoGe scale first. Against the stored vertex colours, this convention correlates at r = 0.87; a mirrored convention does not.
+3. The photo weight is w = s(n·v; 0.1, 0.45) · s(Σ bᵢ·seenᵢ; 0.5, 1) · M(x), where s is smoothstep, n·v is facing toward the camera, seenᵢ marks `MONOCULAR_ESTIMATED` vertices (ray-cast visibility), and M is the eroded, blurred foreground mask sampled at the projection.
+4. Texel colour = w · photo(x) + (1 − w) · (g ⊙ c + o), where c is the interpolated vertex colour and (g, o) is a per-channel least-squares gain and offset fitted on texels with w > 0.8. The unseen side is therefore the model's colour field, brought to the photo's tone, never photo pixels.
+5. Twelve passes of 3×3 averaging dilation fill the atlas gutter, so filtering never samples empty texels.
+
+Geometry provenance is unchanged: a textured `GENERATIVE` back is still generative. `singleViewConsistency` (`yor/evaluation/photometric.py`) ray-casts the result from the input camera (Open3D) and reports silhouette IoU against the foreground mask, plus PSNR and SSIM over the eroded foreground. Because the texture is projected from that same photo, these colour scores measure fidelity on the seen side only.
+
 ## Dense stereo on CPU (`yor/reconstruction/dense.py`)
 
 1. Stereo pairs are chosen by preferred triangulation angle (8°) and overlap.

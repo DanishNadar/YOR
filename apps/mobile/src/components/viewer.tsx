@@ -9,13 +9,42 @@ import { colors } from "./ui";
 
 export type ColorMode = "vertex" | "confidence" | "provenance";
 
-// Downloads the signed URL and parses in JS; GLTFLoader lowercases custom attributes (_provenance, _confidence)
+// React Native cannot decode embedded images, so drop textures from the GLB JSON chunk; the mesh also carries _color
+function stripTextures(buffer: ArrayBuffer): ArrayBuffer {
+  const view = new DataView(buffer);
+  if (buffer.byteLength < 20 || view.getUint32(0, true) !== 0x46546c67) return buffer;
+  const jsonLength = view.getUint32(12, true);
+  const json = JSON.parse(new TextDecoder().decode(new Uint8Array(buffer, 20, jsonLength)));
+  if (!json.images) return buffer;
+  delete json.images;
+  delete json.textures;
+  delete json.samplers;
+  for (const material of json.materials ?? []) if (material.pbrMetallicRoughness) delete material.pbrMetallicRoughness.baseColorTexture;
+  for (const mesh of json.meshes ?? []) for (const primitive of mesh.primitives ?? []) delete primitive.attributes.TEXCOORD_0;
+  let encoded = new TextEncoder().encode(JSON.stringify(json));
+  const padded = new Uint8Array(Math.ceil(encoded.length / 4) * 4).fill(0x20);
+  padded.set(encoded);
+  encoded = padded;
+  const rest = new Uint8Array(buffer, 20 + jsonLength);
+  const output = new Uint8Array(20 + encoded.length + rest.length);
+  const header = new DataView(output.buffer);
+  header.setUint32(0, 0x46546c67, true);
+  header.setUint32(4, 2, true);
+  header.setUint32(8, output.length, true);
+  header.setUint32(12, encoded.length, true);
+  header.setUint32(16, 0x4e4f534a, true);
+  output.set(encoded, 20);
+  output.set(rest, 20 + encoded.length);
+  return output.buffer;
+}
+
+// Downloads the signed URL and parses in JS; GLTFLoader lowercases custom attributes (_provenance, _confidence, _color)
 async function loadGeometry(url: string): Promise<THREE.BufferGeometry> {
   const response = await fetch(url);
   if (!response.ok) throw new Error(`download failed (${response.status})`);
   const buffer = await response.arrayBuffer();
   if (url.split("?")[0].toLowerCase().endsWith(".ply")) return new PLYLoader().parse(buffer);
-  const gltf = await new GLTFLoader().parseAsync(buffer, "");
+  const gltf = await new GLTFLoader().parseAsync(stripTextures(buffer), "");
   let geometry: THREE.BufferGeometry | null = null;
   // The node transform turns reconstruction frames (y-down camera, z-up object) upright
   gltf.scene.updateMatrixWorld(true);
@@ -24,7 +53,10 @@ async function loadGeometry(url: string): Promise<THREE.BufferGeometry> {
     if (!geometry && mesh.isMesh) geometry = mesh.geometry.clone().applyMatrix4(mesh.matrixWorld);
   });
   if (!geometry) throw new Error("file contains no mesh");
-  return geometry;
+  const loaded = geometry as THREE.BufferGeometry;
+  const fallbackColor = loaded.getAttribute("_color");
+  if (!loaded.getAttribute("color") && fallbackColor) loaded.setAttribute("color", fallbackColor);
+  return loaded;
 }
 
 function colorize(geometry: THREE.BufferGeometry, mode: ColorMode): THREE.BufferGeometry {
