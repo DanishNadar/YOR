@@ -45,7 +45,7 @@ Alignment uses Umeyama similarity: minimise Σ‖y_i − (sRx_i + t)‖². `robu
 - Mahalanobis distance: A_t = √((z_t − μ)ᵀ Σ⁻¹ (z_t − μ)), with Σ from MinCovDet (or Ledoit–Wolf when there are few samples).
 - Isolation Forest gives its usual anomaly score.
 
-Each detector is rank-normalised to [0, 1] and the results are combined with weights (`combineScores`).
+Each detector's scores are normalised against the sequence as max(0, (s − P50) / (P95 − P50)), then combined with weights (`combineScores`).
 
 **Temporal model.** A GRU predicts z_t from (z_{t−w}, …, z_{t−1}). The score is
 
@@ -130,6 +130,15 @@ It is optimised with Adam over axis-angle rotations, translations and points.
 5. The estimate is *reliable* when there are at least 3 constraints and the relative MAD is below 2%.
 
 Single-image marker pose uses IPPE_SQUARE.
+
+## Layered occlusion completion (`yor/reconstruction/pointmap.py`)
+
+Scene mode adds a labelled background layer behind foreground objects:
+
+1. Background depth B is the greyscale morphological closing of the depth map: kernel 0.6 × the longer side, computed at 256 px, with replicated borders. Closing fills near "valleys" narrower than the kernel and leaves monotone ramps (floors, walls) unchanged.
+2. Occluder pixels satisfy B > d(1 + 0.04) and belong to a connected component that touches a depth jump between two valid pixels, with an area of at least 0.2% of the image.
+3. A pixel is filled only when observed background lies on both sides of it along its row or its column (interpolation, never extrapolation).
+4. Layer vertices sit at B along each pixel ray, with Telea-inpainted colour, provenance `INTERPOLATED` and confidence 0.1. The result is exported as `scene_surface_completed`; `scene_surface` stays visible-only.
 
 ## Dense stereo on CPU (`yor/reconstruction/dense.py`)
 
