@@ -58,6 +58,8 @@ def dispatchToSandbox(jobId: str) -> str:
         resources=SandboxResources(vcpus=settings.sandboxVcpus, memory=settings.sandboxVcpus * 2048),
         execution_time_limit=timedelta(minutes=settings.sandboxMinutes),
         tags={"yorJob": jobId},
+        # Not persistent: a stopped job sandbox must not leave a multi-GB snapshot behind (Hobby caps snapshot storage)
+        persistent=False,
     )
     home = settings.sandboxHome
     box.fs.write_bytes(f"{home}/job-code.tar.gz", codeArchive())

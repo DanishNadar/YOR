@@ -203,7 +203,7 @@ def dispatchJob(jobId: str) -> None:
                 job = db.get(ReconstructionJob, jobId)
                 job.status, job.finishedAt = "failed", utcNow()
                 job.error = f"could not start a worker sandbox: {type(error).__name__}: {error}"
-                job.actionableError = "Vercel Sandbox refused the job. On the Hobby plan this usually means the monthly sandbox allowance is used up; it resets next month."
+                job.actionableError = "Vercel Sandbox refused to start the job; the error names the reason. On the Hobby plan the usual causes are the monthly sandbox allowance (resets monthly) or the snapshot storage cap."
                 db.add(JobEvent(jobId=jobId, type="status", payload={"status": "failed", "error": job.error}))
                 db.commit()
     else:

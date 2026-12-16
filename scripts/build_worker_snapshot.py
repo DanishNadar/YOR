@@ -55,7 +55,8 @@ def main() -> None:
     args = parser.parse_args()
     load_dotenv(repoRoot / "services/api/.env.local")
 
-    box = create_sandbox(resources=SandboxResources(vcpus=4, memory=8192), execution_time_limit=timedelta(minutes=45))
+    # Not persistent: only the explicit snapshot below should be kept, not an automatic one when the build stops
+    box = create_sandbox(resources=SandboxResources(vcpus=4, memory=8192), execution_time_limit=timedelta(minutes=45), persistent=False)
     print(f"build sandbox {box.name}", flush=True)
     try:
         configureHome(box.run_command("bash", ["-lc", "echo $HOME"], capture_output=True).stdout.decode().strip())
