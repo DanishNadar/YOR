@@ -51,9 +51,9 @@ The verification machine is Windows 11 on ARM64 (Snapdragon X Elite, 12 cores, 3
 |---|---|---|
 | Core representation, provenance, `.yor` archives | VERIFIED | Unit tests cover path-traversal, symlink, zip-bomb and checksum rejection. |
 | FastAPI backend (auth, projects, resumable uploads, jobs, SSE, artifacts, exports, archives, experiments) | VERIFIED (SQLite + inline worker) | 5 API integration tests, plus a live end-to-end run from the web origin with a CORS check. |
-| Postgres + Alembic | IMPLEMENTED_UNVERIFIED | `alembic upgrade head` / `downgrade base` / `check` verified on SQLite. Postgres DDL renders offline (16 tables). No Postgres server was available. |
+| Postgres + Alembic | VERIFIED | Neon Postgres (production): `alembic upgrade head` applied (16 tables). Live jobs read and write it, verified 2026-12-15. |
 | Celery + Redis worker | IMPLEMENTED_UNVERIFIED | No Redis available here; the inline executor runs the same `executeJob`. |
-| S3 / MinIO storage | IMPLEMENTED_UNVERIFIED | Local storage verified; the S3 code paths were not exercised. |
+| S3 / MinIO storage | VERIFIED (Neon S3-compatible store) | Live 2026-12-15: presigned multipart upload from the web origin (CORS, ETag), list_parts confirm, ranged reads, presigned GLB/STL/`.yor` downloads. MinIO not exercised. |
 | Docker Compose (CPU/GPU profiles) | IMPLEMENTED_UNVERIFIED | Docker is not installed here. |
 | GitHub Actions CI | IMPLEMENTED_UNVERIFIED | The workflow is written; it has not run (the workspace is not a git repository). |
 | Web app (Next.js 16, R3F) | VERIFIED | `tsc` and `next build` pass. Driven in headless Edge: login, dashboard, new reconstruction, model registry, studio (GLB with vertex / confidence / provenance colouring, camera frustums, anomaly timeline with frame inspection, export with printability report). |
@@ -61,8 +61,8 @@ The verification machine is Windows 11 on ARM64 (Snapdragon X Elite, 12 cores, 3
 | Mobile app (Expo SDK 58, Expo Router) | IMPLEMENTED_UNVERIFIED | `tsc`, `expo-doctor` (20/20) and `expo export` for Android and iOS (Hermes bundle) pass. Not run on a device or emulator. |
 | Android APK | BLOCKED | No Java/Android SDK here. Use `eas build -p android --profile preview` (needs an Expo account). |
 | iOS build | BLOCKED | Needs macOS/Xcode or EAS with an Apple developer account. |
-| Vercel deployment of the web app | VERIFIED (frontend only) | Live at https://yor-silk.vercel.app; build fixed on 2026-12-15 (framework preset was FastAPI and files outside `apps/web` were excluded). On 2026-12-14 the deployed bundle was found calling `http://localhost:8000`: `NEXT_PUBLIC_API_URL` was unset and no backend is deployed, so registration failed with "Failed to fetch". Production builds no longer fall back to localhost; the login page takes the API server URL, and unreachable-API errors name the cause (no URL, HTTP from HTTPS, unreachable or CORS). |
-| Production backend | BLOCKED | No public API yet. `scripts/serve_public.ps1` (API + Cloudflare quick tunnel + Vercel env update and rebuild) is written; its Vercel steps were tested individually on 2026-12-15, but the tunnel was not started from the agent session, so the live site has not completed a reconstruction. CORS, register and login against the `https://yor-silk.vercel.app` origin verified locally. |
+| Vercel deployment of the web app | VERIFIED | https://yor-silk.vercel.app, built with `NEXT_PUBLIC_API_URL=https://yor-api.vercel.app` (checked in the served bundle); CORS preflight from that origin passes. Not driven in a browser against production. |
+| Production backend (Vercel Function + Sandbox worker) | VERIFIED (CPU) | https://yor-api.vercel.app. Live end-to-end on 2026-12-15, from the web origin: register, upload, plan, job in a Sandbox, artifacts, STL export (in a Sandbox), `.yor` archive, metrics, account delete. Single-view (TripoSR): completed in 82 s with 7 artifacts. Video (synthetic orbit, 6 s): completed in 41 s with 35 artifacts and 11 COLMAP-registered images (mean reprojection 0.33 px). Multi-image and face modes not run live. Hobby Sandbox CPU allowance limits volume. |
 
 ## Test run (2026-12-09)
 

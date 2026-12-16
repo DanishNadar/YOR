@@ -45,32 +45,66 @@ alembic revision --autogenerate -m "describe change"   # after editing app/model
 alembic check                   # CI: models and migrations agree
 ```
 
-## Web on Vercel
+## Vercel (web, API and worker)
 
-`apps/web/vercel.json` holds the framework, install and build commands, so the only dashboard settings are:
+The live deployment runs entirely on Vercel (Hobby):
 
-- Root Directory: `apps/web` (keep "Include files outside the root directory" on; the build reads `packages/shared`).
-- Environment variable: `NEXT_PUBLIC_API_URL=https://<your api>`. It is baked in at build time, so redeploy after changing it. Without it a production build has no API URL; the login page then asks for one. Users can override the URL on the login page or in Settings (stored per browser).
-- Add the Vercel origin (for example `https://yor.vercel.app`) to `YOR_CORSORIGINS` on the API.
+| Piece | Vercel project / resource | Root |
+|---|---|---|
+| Web app | `yor` (https://yor-silk.vercel.app) | `apps/web` |
+| API (FastAPI, Python 3.12 Function) | `yor-api` (https://yor-api.vercel.app) | `services/api` |
+| Database | Neon Postgres (Marketplace) | |
+| Object storage | Neon S3-compatible store (`AWS_*` vars from the integration) | |
+| Reconstruction and export worker | Vercel Sandbox, booted from a prebuilt snapshot | |
 
-The backend cannot run on Vercel because jobs take minutes to hours and need GPUs and disk. Host it with Compose, Kubernetes or a VM.
+Pushing to `main` redeploys both projects. Nothing runs on your machine.
 
-Project settings that must stay as they are (both were wrong once and broke the build): Framework Preset **Next.js** (not FastAPI) and **Include files outside the root directory: on**.
+### Web project
 
-### Serving the API from this machine
+`apps/web/vercel.json` holds the framework, install and build commands. Dashboard settings that must stay as they are (both were wrong once and broke the build): Framework Preset **Next.js** and **Include files outside the root directory: on**. `NEXT_PUBLIC_API_URL=https://yor-api.vercel.app` is baked in at build time, so redeploy after changing it. Users can still override the URL on the login page or in Settings.
 
-`scripts/serve_public.ps1` runs the API (SQLite, in-process worker, installed models) behind a Cloudflare quick tunnel, sets `NEXT_PUBLIC_API_URL` on the Vercel project to the tunnel URL and starts a production rebuild.
+### API project
 
-```powershell
-winget install --id Cloudflare.cloudflared -e      # once
-vercel login                                        # once; the repo root must be linked (vercel link --project yor)
-powershell -ExecutionPolicy Bypass -File scripts\serve_public.ps1
+`services/api` is a uv project (`pyproject.toml`, `uv.lock`, `.python-version`). `index.py` exposes `app.main:app`. Variables:
+
+- From the Neon integration: `DATABASE_URL`, `AWS_ENDPOINT_URL_S3`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_REGION`. Settings read these names directly, and `postgres://` URLs get the psycopg driver.
+- `YOR_JWTSECRET`, `YOR_CORSORIGINS=https://yor-silk.vercel.app`, `YOR_STORAGEBACKEND=s3`, `YOR_TASKBACKEND=sandbox`, `YOR_WORKROOT` (a path under `/tmp`, the only writable disk in a Function).
+- `YOR_MAXUPLOADBYTES=471859200` (450 MiB). `complete` copies each upload to the Function's `/tmp` (500 MB) to hash it and probe it, so larger files are refused when the upload starts.
+- `YOR_SANDBOXSNAPSHOTID` and `YOR_WORKERCAPABILITIES`: both come from the snapshot build below.
+
+Run migrations against Neon from your machine with `DATABASE_URL` pulled by `vercel env pull`, then `alembic upgrade head`.
+
+How it works:
+
+- **Uploads** go straight from the browser to storage: presigned part URL, PUT, confirm, complete. They never pass through the 4.5 MB Function body limit.
+- **Jobs**: the Function starts a non-persistent Sandbox (4 vCPU / 8 GB) from the snapshot, copies in the deployed `app` and `yor` code, and runs `executeJob` detached. The worker writes events and results to Postgres, uploads artifacts, meshes and the `.yor` archive to storage, then powers off. Jobs that never report back are failed after `sandboxMinutes + 3` minutes.
+- **Exports** (scale, hollow, printability) need open3d, which does not fit in the Function, so each export also runs in a short-lived Sandbox.
+- **Experiments** are not available on the sandbox backend (503).
+
+### Rebuilding the worker snapshot
+
+Rebuild after changing Python dependencies, models or system packages (code changes do not need a rebuild; each job ships the deployed code):
+
+```bash
+cd services/api && vercel env pull      # refreshes VERCEL_OIDC_TOKEN
+cd ../.. && PYTHONIOENCODING=utf-8 .venv/Scripts/python.exe scripts/build_worker_snapshot.py
 ```
 
-- `services/api/.env` (git-ignored) must set `YOR_JWTSECRET`. The script sets `YOR_PUBLICBASEURL` and `YOR_CORSORIGINS` itself.
-- The quick-tunnel URL changes on every start, so each start triggers a rebuild (about 30 s). The login page's API server field also accepts the new URL without waiting for the rebuild.
-- The API is reachable from the internet while the script runs, and `YOR_ALLOWREGISTRATION=true` lets anyone register and queue jobs on this machine. Set it to `false` in `services/api/.env` once your account exists.
-- For a URL that does not change, use a named Cloudflare tunnel on your own domain, or host the backend with Compose on a VM.
+The script installs apt libraries and ffmpeg, a Python 3.12 venv with CPU torch, `yor[geometry,face,ml,api]` and the models. It smoke-tests TripoSR and MoGe-2, probes capabilities and writes `runs/worker-snapshot.json`. Then:
+
+1. Set `YOR_SANDBOXSNAPSHOTID` and `YOR_WORKERCAPABILITIES` (the compact JSON of `capabilities`) on `yor-api` with `vercel env add NAME production --value ... --force --yes`. In Git Bash, prefix the command with `MSYS_NO_PATHCONV=1`.
+2. Redeploy `yor-api`.
+3. Delete the previous snapshot. A snapshot is about 5.8 GB and Hobby allows 15 GB.
+
+### Hobby limits that apply
+
+- Sandbox: 45-minute sessions and about 5 hours of active CPU a month. When the allowance runs out, jobs fail with an actionable message until it resets.
+- Workers are CPU-only, so GPU-only models are listed as blocked.
+- Functions: 300 s per request. That is enough for upload completion of files up to the cap above.
+
+### Serving the API from this machine (alternative)
+
+`scripts/serve_public.ps1` runs the API on this machine behind a Cloudflare quick tunnel and points the web project at it. It is only useful for local GPU models; the Vercel deployment does not need it.
 
 ## Security checklist
 
