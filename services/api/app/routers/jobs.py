@@ -12,7 +12,8 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.db import SessionLocal, getDb
-from app.jobs import activeJobCount, artifactPrefix, dispatchJob, expireOverdueJobs, restoreRunMeshes
+from app.exports import ExportError, performExport
+from app.jobs import activeJobCount, artifactPrefix, dispatchJob, expireOverdueJobs
 from app.models import Artifact, CaptureSession, ExportRecord, JobEvent, Metric, Observation, ProjectVersion, ReconstructionJob, User
 from app.schemas import ArtifactOut, ExportRequest, JobOut, MetricOut, PlanRequest, ReconstructionCreate, RefineRequest
 from app.security import currentUser, ownedJob, ownedProject
@@ -187,55 +188,17 @@ def jobFile(jobId: str, path: str, db: Session = Depends(getDb), user: User = De
 # Fabrication export: optional scaling, bust cut, hollowing and decimation, followed by a printability report
 @router.post("/reconstructions/{jobId}/exports", status_code=201)
 def createExport(jobId: str, body: ExportRequest, db: Session = Depends(getDb), user: User = Depends(currentUser)) -> dict:
-    import numpy as np
-
-    from yor.core.representation import GeometryBundle, Units
-    from yor.reconstruction.export import exportMesh
-    from yor.reconstruction.fabrication import bustWithFlatBase, decimate, hollow, printabilityReport, scaleToUnits
-
     job = ownedJob(jobId, user, db)
     if job.status != "completed":
         raise HTTPException(status.HTTP_409_CONFLICT, "job has not completed")
-    runDir = getSettings().workRoot / job.id / "run" / "meshes"
-    if not runDir.exists():
-        try:
-            restoreRunMeshes(job, runDir.parent)
-        except Exception as error:
-            raise HTTPException(status.HTTP_404_NOT_FOUND, f"no stored meshes for this job: {error}") from error
-    # Exported variant names map to <variant>.npz (completed, measured-only, scene) or <variant>_optimized.npz (primary mesh)
-    if body.variant:
-        candidates = [path for path in (runDir / f"{body.variant}.npz", runDir / f"{body.variant}_optimized.npz") if path.exists()][:1]
-    else:
-        candidates = sorted(runDir.glob("*_optimized.npz")) or sorted(runDir.glob("*_completed.npz")) or sorted(runDir.glob("scene_surface.npz"))
-    if not candidates:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, "no exportable mesh for this job (work directory may have been purged)")
-    mesh = GeometryBundle.load(candidates[0])
-    if body.scaleToMm:
-        scaleToUnits(mesh, body.scaleToMm, Units.MILLIMETER, "user-supplied scale factor" + ("" if body.calibrated else " (uncalibrated)"), body.calibrated)
-    if body.bustPlane:
-        mesh = bustWithFlatBase(mesh, np.array(body.bustPlane["origin"]), np.array(body.bustPlane["normal"]), body.baseThickness)
-    if body.decimateTo:
-        mesh = decimate(mesh, body.decimateTo)
-    if body.hollowWallThickness:
-        try:
-            mesh = hollow(mesh, body.hollowWallThickness)
-        except ValueError as error:
-            raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, str(error)) from error
-    report = printabilityReport(mesh, minWallThickness=body.hollowWallThickness, checkSelfIntersection=len(mesh.faces) < 400000)
-    export = ExportRecord(jobId=job.id, format=body.format, options=body.model_dump(), report=report.asDict())
-    db.add(export)
-    db.flush()
-    with tempfile.TemporaryDirectory() as directory:
-        written = exportMesh(mesh, Path(directory) / f"export_{export.id}", [body.format])
-        meshPath = written[0]
-        key = f"{artifactPrefix(job)}/exports/{meshPath.name}"
-        getStorage().putFile(key, meshPath)
-        artifact = Artifact(jobId=job.id, kind="export", stage="export", relativePath=f"exports/{meshPath.name}", storageKey=key, sizeBytes=meshPath.stat().st_size, meta={"format": body.format, "printReady": report.printReady})
-        db.add(artifact)
-        db.flush()
-        export.artifactId = artifact.id
-    db.commit()
-    return {"exportId": export.id, "url": getStorage().signedUrl(key, meshPath.name), "report": report.asDict()}
+    try:
+        if getSettings().taskBackend == "sandbox":
+            from app.sandboxRunner import exportInSandbox
+
+            return exportInSandbox(job.id, body.model_dump())
+        return performExport(db, job, body)
+    except ExportError as error:
+        raise HTTPException(error.statusCode, error.detail) from error
 
 
 @router.get("/reconstructions/{jobId}/archive")

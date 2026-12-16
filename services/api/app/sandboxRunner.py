@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import io
+import json
 import os
 import tarfile
 from datetime import timedelta
@@ -47,8 +48,8 @@ def workerEnvironment(settings: Settings) -> dict[str, str]:
     return environment
 
 
-# Starts the job and returns without waiting; the sandbox reports progress through the database like any worker
-def dispatchToSandbox(jobId: str) -> str:
+# A fresh sandbox from the worker snapshot holding this deployment's code; the caller decides what to run in it
+def startWorker(tag: str):
     from vercel.sandbox import SandboxResources, SnapshotSource
     from vercel.sandbox.sync import create_sandbox
 
@@ -59,14 +60,42 @@ def dispatchToSandbox(jobId: str) -> str:
         source=SnapshotSource(snapshot_id=settings.sandboxSnapshotId),
         resources=SandboxResources(vcpus=settings.sandboxVcpus, memory=settings.sandboxVcpus * 2048),
         execution_time_limit=timedelta(minutes=settings.sandboxMinutes),
-        tags={"yorJob": jobId},
+        tags={"yor": tag},
         # Not persistent: a stopped job sandbox must not leave a multi-GB snapshot behind (Hobby caps snapshot storage)
         persistent=False,
     )
     home = settings.sandboxHome
     box.fs.write_bytes(f"{home}/job-code.tar.gz", codeArchive())
-    runJob = f"{home}/venv/bin/python -c 'import sys; from app.jobs import executeJob; print(executeJob(sys.argv[1]))' {jobId}"
+    box.run_command("bash", ["-c", f"rm -rf {home}/job-code && mkdir -p {home}/job-code && tar -xzf {home}/job-code.tar.gz -C {home}/job-code"], check=True)
+    return box
+
+
+# Starts the job and returns without waiting; the sandbox reports progress through the database like any worker
+def dispatchToSandbox(jobId: str) -> str:
+    settings = getSettings()
+    box = startWorker(f"job-{jobId}")
+    runJob = f"{settings.sandboxHome}/venv/bin/python -c 'import sys; from app.jobs import executeJob; print(executeJob(sys.argv[1]))' {jobId}"
     # Power off when the job ends so an idle sandbox does not hold memory until its time limit
-    script = f"rm -rf {home}/job-code && mkdir -p {home}/job-code && tar -xzf {home}/job-code.tar.gz -C {home}/job-code && {{ {runJob} > {home}/job.log 2>&1; sudo poweroff; }}"
-    box.create_command("bash", ["-c", script], env=workerEnvironment(settings))
+    box.create_command("bash", ["-c", f"{runJob} > {settings.sandboxHome}/job.log 2>&1; sudo poweroff"], env=workerEnvironment(settings))
     return box.name
+
+
+# Exports need open3d and friends, which only the worker has; the call waits for the result (seconds, not minutes)
+def exportInSandbox(jobId: str, request: dict) -> dict:
+    from app.exports import ExportError
+
+    settings = getSettings()
+    box = startWorker(f"export-{jobId}")
+    try:
+        completed = box.run_command(f"{settings.sandboxHome}/venv/bin/python", ["-m", "app.exports", jobId, json.dumps(request)], env=workerEnvironment(settings), capture_output=True)
+    finally:
+        box.stop()
+    output = (completed.stdout or b"").decode(errors="replace")
+    line = next((l for l in output.splitlines() if l.startswith("YOR_EXPORT_RESULT=")), None)
+    if line is None:
+        detail = ((completed.stderr or b"").decode(errors="replace") or output).strip().splitlines()[-1:] or ["no output"]
+        raise ExportError(500, f"export worker failed (exit {completed.returncode}): {detail[0]}")
+    result = json.loads(line.split("=", 1)[1])
+    if not result["ok"]:
+        raise ExportError(result["statusCode"], result["detail"])
+    return result["result"]
