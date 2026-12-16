@@ -28,6 +28,8 @@ def workerEnvironment(settings: Settings) -> dict[str, str]:
     environment = {
         "YOR_DATABASEURL": settings.databaseUrl,
         "YOR_STORAGEBACKEND": settings.storageBackend,
+        # Tells executeJob it is a remote worker, so it stores the meshes and archive the API needs later
+        "YOR_TASKBACKEND": "sandbox",
         "YOR_S3BUCKET": settings.s3Bucket,
         "YOR_S3REGION": settings.s3Region,
         "YOR_CORSORIGINS": settings.corsOrigins,
