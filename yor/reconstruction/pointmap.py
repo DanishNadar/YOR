@@ -51,16 +51,30 @@ def backgroundDepth(depth: np.ndarray, kernelFraction: float = 0.6, workingSide:
 
 # Occluders are near regions bounded by a real depth discontinuity, so a smooth bulge toward the camera is never treated as hiding anything
 def occluderMask(depth: np.ndarray, mask: np.ndarray, background: np.ndarray, maxRelativeJump: float, minAreaFraction: float) -> np.ndarray:
-    logDepth = np.log(np.where(mask & np.isfinite(depth), depth, np.nanmax(depth)))
-    edges = np.maximum(np.abs(np.diff(logDepth, axis=1, append=logDepth[:, -1:])), np.abs(np.diff(logDepth, axis=0, append=logDepth[-1:]))) > np.log1p(maxRelativeJump)
-    candidate = mask & (background > np.where(mask, depth, np.inf) * (1 + maxRelativeJump))
+    valid = mask & np.isfinite(depth)
+    logDepth = np.log(np.where(valid, depth, 1.0))
+    # Only jumps between two valid pixels count; an object against masked sky hides nothing we could interpolate
+    horizontal = (np.abs(np.diff(logDepth, axis=1)) > np.log1p(maxRelativeJump)) & valid[:, 1:] & valid[:, :-1]
+    vertical = (np.abs(np.diff(logDepth, axis=0)) > np.log1p(maxRelativeJump)) & valid[1:] & valid[:-1]
+    edges = np.zeros_like(valid)
+    edges[:, 1:] |= horizontal
+    edges[1:] |= vertical
+    candidate = valid & (background > np.where(valid, depth, np.inf) * (1 + maxRelativeJump))
     count, labels, stats, _ = cv2.connectedComponentsWithStats(candidate.astype(np.uint8))
     nearEdge = cv2.dilate(edges.astype(np.uint8), np.ones((5, 5), np.uint8)).astype(bool)
     keep = np.zeros(count, bool)
     keep[np.unique(labels[candidate & nearEdge])] = True
     keep &= stats[:, cv2.CC_STAT_AREA] >= minAreaFraction * depth.size
     keep[0] = False
-    return keep[labels]
+    occluders = keep[labels]
+    # Interpolate, never extrapolate: a hidden pixel needs observed background on both sides along its row or its column
+    seen = valid & ~occluders
+
+    def between(axis: int) -> np.ndarray:
+        before = np.maximum.accumulate(seen, axis=axis)
+        after = np.flip(np.maximum.accumulate(np.flip(seen, axis=axis), axis=axis), axis=axis)
+        return before & after
+    return occluders & (between(0) | between(1))
 
 
 # Layered-depth completion: a surface at the background depth behind each occluder, labelled INTERPOLATED with low confidence
