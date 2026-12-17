@@ -21,12 +21,12 @@ profiles: dict[str, dict[str, Any]] = {
     "high-fidelity": {
         "video": {"intervalMs": 50.0}, "selection": {"mode": "adaptive", "minUtility": 0.08, "maxCount": 400},
         "sfm": {"maxImageSize": 2400, "maxFeatures": 16384}, "dense": {"workingWidth": 1400, "voxelCount": 384, "neighbours": 3},
-        "singleView": {"coarseSmoothing": 2, "unseenSmoothing": 10, "subdivisions": 2, "reliefStrength": 1.0, "reliefBand": 0.08, "reliefResolution": 1536, "depthModel": "moge2-vitl", "depthMaxSide": 1600}, "texture": {"size": 4096}, "triposr": {"resolution": 256}, "moge": {"resolutionLevel": 9, "maxSide": 1600}, "mesh": {"targetFaces": 1000000, "smoothIterations": 1},
+        "singleView": {"coarseSmoothing": 2, "unseenSmoothing": 10, "subdivisions": 2, "reliefStrength": 1.0, "reliefBand": 0.08, "reliefResolution": 1536, "depthModel": "moge2-vitl", "depthMaxSide": 1600, "shapePrior": "triposg", "shapePriorSteps": 50, "shapePriorOctreeDepth": 8, "priorDetail": {"coarseSmoothing": 0, "subdivisions": 0, "reliefStrength": 0.0, "unseenSmoothing": 0}}, "texture": {"size": 4096}, "triposr": {"resolution": 256}, "moge": {"resolutionLevel": 9, "maxSide": 1600}, "mesh": {"targetFaces": 1000000, "smoothIterations": 1},
     },
     "research": {
         "video": {"intervalMs": 50.0}, "selection": {"mode": "adaptive", "minUtility": 0.0, "maxCount": None},
         "sfm": {"maxImageSize": 3200, "maxFeatures": 16384}, "dense": {"workingWidth": 1600, "voxelCount": 512, "neighbours": 3},
-        "singleView": {"coarseSmoothing": 2, "unseenSmoothing": 10, "subdivisions": 2, "reliefStrength": 1.0, "reliefBand": 0.08, "reliefResolution": 1536, "depthModel": "moge2-vitl", "depthMaxSide": 1600}, "texture": {"size": 4096}, "triposr": {"resolution": 320}, "moge": {"resolutionLevel": 9, "maxSide": 2048}, "mesh": {"targetFaces": None, "smoothIterations": 0},
+        "singleView": {"coarseSmoothing": 2, "unseenSmoothing": 10, "subdivisions": 2, "reliefStrength": 1.0, "reliefBand": 0.08, "reliefResolution": 1536, "depthModel": "moge2-vitl", "depthMaxSide": 1600, "shapePrior": "triposg", "shapePriorSteps": 50, "shapePriorOctreeDepth": 8, "priorDetail": {"coarseSmoothing": 0, "subdivisions": 0, "reliefStrength": 0.0, "unseenSmoothing": 0}}, "texture": {"size": 4096}, "triposr": {"resolution": 320}, "moge": {"resolutionLevel": 9, "maxSide": 2048}, "mesh": {"targetFaces": None, "smoothIterations": 0},
         "keepIntermediates": True,
     },
 }

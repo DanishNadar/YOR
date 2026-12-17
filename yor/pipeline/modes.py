@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import gc
 import json
 import time
 from pathlib import Path
@@ -153,7 +154,113 @@ def singleViewReconstruction(ctx: JobContext, imagePath: Path) -> dict:
     bundle.metadata.pop("preparedImage", None)
     bundle.save(ctx.path("meshes", "triposr_raw.npz"))
     ctx.addArtifact("mask", ctx.workDir / "masks" / "foreground.png", "reconstruction")
-    return {"timings": {k: v for k, v in info.items() if k.endswith("Seconds")}, "geometry": bundle.summary(), "preparedFrame": info["frame"]}
+    result = {"timings": {k: v for k, v in info.items() if k.endswith("Seconds")}, "geometry": bundle.summary(), "preparedFrame": info["frame"]}
+    if single.get("shapePrior"):
+        from yor.models.registry import availability, modelSpecs
+
+        status = availability(modelSpecs[single["shapePrior"]])
+        if status["available"] or single.get("shapePriorRequired"):
+            result["shapePrior"] = singleViewShapePrior(ctx, bundle, info["prepared"], info["mask"], single)
+        else:
+            # Optional in a profile: say so in the stage result and keep TripoSR's shape
+            result["shapePrior"] = {"applied": False, "model": single["shapePrior"], "reason": "; ".join(status["blockedReasons"])}
+            ctx.progress("reconstruction", None, f"{single['shapePrior']} unavailable ({result['shapePrior']['reason']}); using TripoSR's shape")
+    return result
+
+
+# A stronger 360-degree generator replaces TripoSR's shape; TripoSR still fixes the camera frame the prior is registered into
+def singleViewShapePrior(ctx: JobContext, reference: GeometryBundle, prepared, mask: np.ndarray, single: dict) -> dict:
+    from yor.models.adapters.triposg import triposgInput
+    from yor.models.adapters.triposr import inputCameraPosition, inputFovyDegrees
+    from yor.models.registry import availability, loadAdapter, modelSpecs
+    from yor.reconstruction.shapePrior import alignShapePrior, applyTransform, cameraVisible, refineToSilhouette
+    from yor.reconstruction.texture import PhotoCamera
+
+    modelId = single["shapePrior"]
+    status = availability(modelSpecs[modelId])
+    if not status["available"]:
+        raise StageError("reconstruction", f"shape prior {modelId} is blocked: {'; '.join(status['blockedReasons'])}", "install it with scripts/install_models.py or remove singleView.shapePrior")
+    steps = int(single.get("shapePriorSteps", 50))
+    timings: dict = {}
+    latentPath = ctx.path("meshes", f"{modelId}_latents.npy")
+    rawPath = ctx.path("meshes", f"{modelId}_raw.npz")
+    # Sampling and decoding are the slow parts, so a rerun reuses what an interrupted job already wrote
+    prior = GeometryBundle.load(rawPath) if rawPath.exists() and latentPath.exists() and latentPath.stat().st_mtime <= rawPath.stat().st_mtime else None
+    decoded = prior.metadata.get("decode") if prior is not None else None
+    if decoded is None:
+        # Not the process-wide cache: 8 GB of float32 weights should not stay resident in the worker between jobs
+        adapter = loadAdapter(modelId)
+        adapter.load()
+        if latentPath.exists():
+            latents = np.load(latentPath)
+        else:
+            started = time.perf_counter()
+            ctx.progress("reconstruction", 0.0, f"running {modelId} ({steps} flow steps; minutes per step on CPU)")
+            latents = adapter.generateLatents(triposgInput(prepared, mask), steps=steps, seed=int(single.get("shapePriorSeed", 0)), progress=lambda done, total: ctx.progress("reconstruction", done / total, f"{modelId} step {done}/{total}"))
+            np.save(latentPath, latents)
+            timings["samplingSeconds"] = time.perf_counter() - started
+        ctx.progress("reconstruction", None, f"decoding the {modelId} surface")
+        prior, decoded = adapter.decode(latents, octreeDepth=int(single.get("shapePriorOctreeDepth", 8)))
+        prior.metadata["decode"] = decoded
+        prior.save(rawPath)
+        # Torch modules sit in reference cycles; collect now or 8 GB stays resident through the rest of the job
+        del adapter
+        gc.collect()
+    timings.update({k: v for k, v in decoded.items() if k.endswith("Seconds")})
+
+    started = time.perf_counter()
+    transform, registration = alignShapePrior(prior, reference)
+    positions = applyTransform(prior.positions, transform)
+    up = np.array([0.0, 0.0, 1.0])
+    coarseCamera = PhotoCamera(np.zeros((256, 256, 3), np.uint8), np.ones((256, 256), bool), inputCameraPosition, up, inputFovyDegrees)
+    positions, silhouetteFit = refineToSilhouette(positions, prior.faces, coarseCamera, mask)
+    positions, head = singleViewHeadFit(positions, prior.faces, prepared)
+    timings["alignSeconds"] = time.perf_counter() - started
+
+    aligned = GeometryBundle(positions, prior.faces, units=Units.ARBITRARY, coordinateFrame="triposr-object", modelRegistry=list(prior.modelRegistry) + list(reference.modelRegistry), metadata=dict(reference.metadata))
+    side = 1024
+    camera = PhotoCamera(np.zeros((side, side, 3), np.uint8), np.ones((side, side), bool), inputCameraPosition, up, inputFovyDegrees)
+    _, _, _, firstHit = camera.cast(positions, prior.faces, side)
+    visible = cameraVisible(positions, camera, firstHit, 0.004 * float(np.linalg.norm(np.ptp(positions, axis=0))))
+    # The prior is generated everywhere; where the photo sees it, the detail stage moves it onto monocular depth
+    aligned.setAttribute("provenance", np.where(visible, int(Provenance.MONOCULAR_ESTIMATED), int(Provenance.GENERATIVE)).astype(np.uint8))
+    # Base colours where the photo saw nothing: TripoSR's colour field at the nearest point of its surface (generative)
+    from scipy.spatial import cKDTree
+
+    aligned.setAttribute("colors", reference.get("colors")[cKDTree(reference.positions).query(positions)[1]])
+    aligned.setAttribute("uncertainty", np.where(visible, 0.3, 1.0))
+    aligned.setAttribute("confidence", np.where(visible, 0.5, 0.15))
+    aligned.metadata.update({"shapePrior": {"model": modelId, "steps": steps, "registration": registration, "silhouette": silhouetteFit, "head": head}, "visibleFraction": float(visible.mean())})
+    aligned.save(ctx.path("meshes", "prior_aligned.npz"))
+    return {"applied": True, "model": modelId, "timings": timings, "decoderQueries": decoded["decoderQueries"], "gridResolution": decoded["gridResolution"], "registration": registration, "silhouette": silhouetteFit, "head": head, "vertices": aligned.count, "faces": int(len(aligned.faces))}
+
+
+# Face landmarks (local MediaPipe, no identity) on the photo and on a clay render of the prior re-pose the prior's head
+def singleViewHeadFit(positions: np.ndarray, faces: np.ndarray, prepared, side: int = 1024) -> tuple[np.ndarray, dict]:
+    from PIL import Image
+
+    from yor.models.adapters.mediapipeFace import faceOvalIds, rigidLandmarkIds
+    from yor.models.adapters.triposr import inputCameraPosition, inputFovyDegrees
+    from yor.models.registry import availability, getAdapter, modelSpecs
+    from yor.reconstruction.shapePrior import articulateHead, clayRender
+    from yor.reconstruction.texture import PhotoCamera
+
+    if not availability(modelSpecs["mediapipe-face"])["available"]:
+        return positions, {"applied": False, "reason": "mediapipe-face not installed"}
+    landmarker = getAdapter("mediapipe-face")
+    photoFace = landmarker.run(np.ascontiguousarray(np.asarray(prepared.convert("RGB").resize((side, side), Image.LANCZOS))))
+    if photoFace is None:
+        return positions, {"applied": False, "reason": "no face in the photo"}
+    camera = PhotoCamera(np.zeros((side, side, 3), np.uint8), np.ones((side, side), bool), inputCameraPosition, np.array([0.0, 0.0, 1.0]), inputFovyDegrees)
+    rounds = []
+    for _ in range(2):
+        render, distance = clayRender(positions, faces, camera, side)
+        renderFace = landmarker.run(render)
+        if renderFace is None:
+            return positions, {"applied": bool(rounds), "reason": "no face found on the prior's render", "rounds": rounds}
+        positions, info = articulateHead(positions, camera, distance, renderFace.landmarksPx, photoFace.landmarksPx, sorted(set(rigidLandmarkIds + faceOvalIds)))
+        rounds.append(info)
+    return positions, {"applied": True, "rounds": rounds}
 
 
 # Custom detail stage: Taubin-clean the marching-cubes surface, subdivide, and move what the photo saw to the photo's monocular relief
@@ -167,7 +274,12 @@ def singleViewDetail(ctx: JobContext, imagePath: Path) -> dict:
     single = ctx.config.get("singleView", {})
     timings: dict = {}
     started = time.perf_counter()
-    bundle = GeometryBundle.load(ctx.workDir / "meshes" / "triposr_raw.npz")
+    priorPath = ctx.workDir / "meshes" / "prior_aligned.npz"
+    usePrior = bool(single.get("shapePrior")) and priorPath.exists()
+    # A dense, clean prior needs no smoothing or subdivision, and only fine relief: its own low frequencies are better
+    if usePrior:
+        single = {**single, **single.get("priorDetail", {})}
+    bundle = GeometryBundle.load(priorPath if usePrior else ctx.workDir / "meshes" / "triposr_raw.npz")
     frame = bundle.metadata["preparedFrame"]
     if single.get("coarseSmoothing"):
         bundle = smooth(bundle, single["coarseSmoothing"])
