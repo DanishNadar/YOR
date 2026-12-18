@@ -34,6 +34,8 @@ The models take several GB in `.models/`. You only need to install them once.
 
 You can also install `cloudflared`. You only need it to reach your server from another device over the internet (`-Public` below). On Windows: `winget install --id Cloudflare.cloudflared -e`.
 
+Face portraits use rule-based face classes (hair, skin, clothing, eyes, brows, lips, glasses) built from MediaPipe landmarks and the photo's own colours. A more detailed face-parsing model can be installed (`python scripts/install_models.py face-parsing`), but its licence allows research use only. It runs only if `YOR_ALLOW_NONCOMMERCIAL=1` is set in `services/api/.env`.
+
 ## Starting the server
 
 On Windows, run this from the repository root:

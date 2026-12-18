@@ -60,3 +60,43 @@ def test_textured_glb_keeps_attributes_and_texture(tmp_path):
     assert len(loaded.faces) == len(sphere.faces)
     # PLY stays untextured with per-vertex colours
     assert len(trimesh.load(tmp_path / "object.ply").vertices) == len(sphere.vertices)
+
+
+def test_random_phase_tile_keeps_energy_and_tiles_without_a_seam():
+    from yor.reconstruction.texture import randomPhaseTile
+
+    rng = np.random.default_rng(0)
+    # Vertical strands: rows vary, columns barely
+    patch = np.repeat(rng.normal(0, 10, (1, 64, 3)), 64, axis=0).astype(np.float32) + rng.normal(0, 1, (64, 64, 3)).astype(np.float32)
+    tile = randomPhaseTile(patch)
+    assert abs(np.sqrt((tile ** 2).mean()) - np.sqrt(((patch - patch.mean((0, 1))) ** 2).mean())) < 0.5
+    # Strands stay vertical: changes along a column are much smaller than across a row
+    assert np.abs(np.diff(tile, axis=0)).mean() < 0.5 * np.abs(np.diff(tile, axis=1)).mean()
+    # Periodic: the wrap from last to first column is no larger than an ordinary step
+    assert np.abs(tile[:, -1] - tile[:, 0]).mean() < 1.5 * np.abs(np.diff(tile, axis=1)).mean()
+
+
+def test_uv_slivers_still_own_a_texel():
+    from yor.reconstruction.texture import rasterizeFaces
+
+    uvs = np.array([[0.1, 0.1], [0.9, 0.1], [0.1, 0.9], [0.5, 0.5], [0.5001, 0.5], [0.5, 0.5001]])
+    faces = np.array([[0, 1, 2], [3, 4, 5]])
+    ids = rasterizeFaces(uvs, faces, 32)
+    assert (ids == 1).any() and (ids == 0).sum() > 100
+
+
+def test_parts_export_writes_one_named_object_per_component(tmp_path):
+    from yor.reconstruction.components import componentNames
+    from yor.reconstruction.export import exportComponents
+
+    sphere, _, camera, provenance, colors = sphereScene()
+    bundle = GeometryBundle(np.asarray(sphere.vertices), np.asarray(sphere.faces), coordinateFrame="triposr-object")
+    bundle.setAttribute("colors", colors)
+    baked = bakeTexture(bundle.positions, bundle.faces, colors, provenance, camera, 256)
+    labels = np.where(bundle.positions[:, 2] > 0.2, componentNames.index("hair"), componentNames.index("skin")).astype(np.uint8)
+    paths = exportComponents(bundle, labels, componentNames, tmp_path / "object", baked)
+    assert {p.name for p in paths} >= {"object_parts.glb", "object_parts.obj", "object_parts.3mf"}
+    scene = trimesh.load(tmp_path / "object_parts.glb", force="scene")
+    assert set(scene.geometry) == {"hair", "skin"}
+    assert sum(len(g.faces) for g in scene.geometry.values()) == len(sphere.faces)
+    assert {"hair", "skin"} <= set(trimesh.load(tmp_path / "object_parts.3mf", force="scene").geometry)

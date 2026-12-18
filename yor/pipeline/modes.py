@@ -21,6 +21,14 @@ from yor.reconstruction.pointmap import concatenateMeshes, gridMeshFromPointMap,
 def exportStage(ctx: JobContext, mesh: GeometryBundle, name: str, formats: list[str], stage: str = "export") -> list[str]:
     texture = bakeProjectedTexture(ctx, mesh) if mesh.metadata.get("textureProjection") and {"glb", "gltf"} & set(formats) else None
     paths = exportMesh(mesh, ctx.path("meshes", name), formats, texture)
+    labelsPath = ctx.workDir / "meshes" / "coarse_components.npy"
+    if texture is not None and labelsPath.exists():
+        from yor.reconstruction.components import componentNames, transferComponents
+        from yor.reconstruction.export import exportComponents
+
+        coarse = GeometryBundle.load(ctx.workDir / mesh.metadata["textureProjection"]["coarseMesh"])
+        labels = transferComponents(np.load(labelsPath), coarse.positions, surfacePositions(mesh))
+        paths += exportComponents(mesh, labels, componentNames, ctx.path("meshes", name), texture)
     for path in paths:
         ctx.addArtifact("mesh" if path.suffix != ".json" else "mesh-summary", path, stage, variant=name, format=path.suffix[1:])
     return [str(p) for p in paths]
@@ -38,9 +46,10 @@ def bakeProjectedTexture(ctx: JobContext, mesh: GeometryBundle):
     coarsePath = ctx.workDir / projection.get("coarseMesh", "missing")
     coarse = GeometryBundle.load(coarsePath) if coarsePath.exists() else GeometryBundle(mesh.positions / scale, mesh.faces, attributes={k: v for k, v in mesh.attributes.items()})
     cachePath = ctx.workDir / "meshes" / "texture_atlas.npz"
+    vertexGroups = None
     if cachePath.exists():
         cached = np.load(cachePath)
-        baked = BakedTexture(cached["vertexMap"], cached["faces"], cached["uvs"], cached["image"], float(cached["photoFraction"]), cached["toneGain"].tolist(), cached["toneOffset"].tolist())
+        baked = BakedTexture(cached["vertexMap"], cached["faces"], cached["uvs"], cached["image"], float(cached["photoFraction"]), cached["toneGain"].tolist(), cached["toneOffset"].tolist(), cached["normalImage"] if "normalImage" in cached.files else None)
         info = json.loads(str(cached["info"]))
     else:
         image = cv2.cvtColor(cv2.imread(str(ctx.workDir / projection["image"])), cv2.COLOR_BGR2RGB)
@@ -55,13 +64,22 @@ def bakeProjectedTexture(ctx: JobContext, mesh: GeometryBundle):
             classes = cv2.imread(str(ctx.workDir / parsing["classesImage"]), cv2.IMREAD_GRAYSCALE).astype(np.int16) - 1
             if coarse.get("glassesFrame") is not None:
                 readRgb = lambda name: cv2.cvtColor(cv2.imread(str(ctx.workDir / name)), cv2.COLOR_BGR2RGB)
-                frames = FrameSplit(readRgb(parsing["glasses"]["removedImage"]), readRgb(parsing["glasses"]["frameColourImage"]), coarse.get("glassesFrame").astype(bool))
+                frameMaskPath = ctx.workDir / "masks" / "glasses_frame.png"
+                frameMask = cv2.imread(str(frameMaskPath), cv2.IMREAD_GRAYSCALE) > 127 if frameMaskPath.exists() else None
+                frames = FrameSplit(readRgb(parsing["glasses"]["removedImage"]), readRgb(parsing["glasses"]["frameColourImage"]), coarse.get("glassesFrame").astype(bool), frameMask)
         colours = coarse.get("colors")
         if textureConfig.get("unseenFill") == "harmonic":
             colours, info["unseenFill"] = diffusePhotoColours(coarse.positions, coarse.faces, coarse.get("provenance"), camera, frames, classes, coarse.get("colors"))
+            vertexGroups = info["unseenFill"].pop("vertexGroups", None)
+            if vertexGroups is not None:
+                np.save(ctx.path("meshes", "coarse_groups.npy"), vertexGroups)
         info["glassesFrames"] = frames is not None
         facing = tuple(textureConfig.get("photoFacing", (0.1, 0.45)))
-        baked = shadeTexels(texels, colours, coarse.get("provenance"), camera, facing=facing, frames=frames)
+        detailGroups = vertexGroups if textureConfig.get("unseenDetail", True) else None
+        detailInfo: dict = {}
+        baked = shadeTexels(texels, colours, coarse.get("provenance"), camera, facing=facing, frames=frames, vertexGroups=detailGroups, classes=classes, detailInfo=detailInfo)
+        if detailInfo:
+            info["unseenDetail"] = detailInfo
         synthesis = textureConfig.get("synthesis", {})
         if synthesis.get("enabled"):
             from yor.reconstruction.synthesis import synthesizeViews
@@ -70,22 +88,34 @@ def bakeProjectedTexture(ctx: JobContext, mesh: GeometryBundle):
             views, info["synthesis"] = synthesizeViews(coarse.positions, coarse.faces, toned, camera, synthesis, ctx.config.get("seed", 0))
             baked = shadeTexels(texels, colours, coarse.get("provenance"), camera, views, facing=facing, frames=frames)
         info["bakeSeconds"] = round(time.perf_counter() - started, 2)
-        np.savez_compressed(cachePath, vertexMap=baked.vertexMap, faces=baked.faces, uvs=baked.uvs, image=baked.image, photoFraction=baked.photoFraction, toneGain=baked.toneGain, toneOffset=baked.toneOffset, info=json.dumps(info))
+        extra = {"normalImage": baked.normalImage} if baked.normalImage is not None else {}
+        np.savez_compressed(cachePath, vertexMap=baked.vertexMap, faces=baked.faces, uvs=baked.uvs, image=baked.image, photoFraction=baked.photoFraction, toneGain=baked.toneGain, toneOffset=baked.toneOffset, info=json.dumps(info), **extra)
     unscaled = mesh.positions / scale
+    if vertexGroups is not None and not (ctx.workDir / "meshes" / "coarse_components.npy").exists():
+        from yor.reconstruction.components import vertexComponents
+
+        frameVertices = coarse.get("glassesFrame")
+        np.save(ctx.path("meshes", "coarse_components.npy"), vertexComponents(coarse.positions, coarse.faces, coarse.get("provenance"), camera, classes, vertexGroups, frameVertices))
     sameSurface = len(unscaled) == len(coarse.positions) and len(mesh.faces) == len(coarse.faces) and np.array_equal(mesh.faces, coarse.faces)
     if not sameSurface:
         transferStarted = time.perf_counter()
-        ratio = mesh.get("reliefRatio")
-        origin = np.asarray(projection["cameraPosition"], float)
-        onSurface = origin + (unscaled - origin) / ratio[:, None] if ratio is not None else unscaled
-        baked = transferAtlas(baked, coarse.positions, coarse.faces, unscaled, mesh.faces, onSurface)
+        baked = transferAtlas(baked, coarse.positions, coarse.faces, unscaled, mesh.faces, surfacePositions(mesh))
         info = {**info, "transferSeconds": round(time.perf_counter() - transferStarted, 2)}
     mesh.metadata["texture"] = {
         "size": int(baked.image.shape[0]), "photoTexelFraction": round(baked.photoFraction, 4), "seconds": round(time.perf_counter() - started, 2), **info,
-        "source": "input photo projected onto camera-facing surface; elsewhere " + ("adversarially synthesised views of the model colours (generative)" if "synthesis" in info else "photo colours interpolated across the unseen surface" + (" within face-parsing classes" if info.get("unseenFill", {}).get("semantic") else "") + " (interpolated, not observed)" if info.get("unseenFill", {}).get("applied") else "TripoSR colour field, tone-matched (generative)") + ("; eyeglasses frame coloured from the photo's frame pixels" if info.get("glassesFrames") else ""),
+        "source": "input photo projected onto camera-facing surface; elsewhere " + ("adversarially synthesised views of the model colours (generative)" if "synthesis" in info else "photo colours interpolated across the unseen surface" + (" within face-parsing classes" if info.get("unseenFill", {}).get("semantic") else "") + " (interpolated, not observed)" if info.get("unseenFill", {}).get("applied") else "TripoSR colour field, tone-matched (generative)") + ("; eyeglasses frame coloured from the photo's frame pixels" if info.get("glassesFrames") else "") + ("; unseen hair, skin and clothing carry the photo's own fine detail of that class, tiled (generative)" if info.get("unseenDetail") else ""),
         "toneGain": [round(v, 4) for v in baked.toneGain], "toneOffset": [round(v, 3) for v in baked.toneOffset],
     }
     return baked
+
+
+# Where a variant's vertices sit on the coarse surface the texture was baked on: unscaled, and relief displacement undone
+def surfacePositions(mesh: GeometryBundle) -> np.ndarray:
+    projection = mesh.metadata["textureProjection"]
+    unscaled = mesh.positions / float(projection["scale"])
+    ratio = mesh.get("reliefRatio")
+    origin = np.asarray(projection["cameraPosition"], float)
+    return origin + (unscaled - origin) / ratio[:, None] if ratio is not None else unscaled
 
 
 # preserveDetail skips decimation and smoothing, which would undo a detail stage that already ran
@@ -314,23 +344,31 @@ def singleViewHeadFit(positions: np.ndarray, faces: np.ndarray, prepared, side: 
 def singleViewFaceParsing(ctx: JobContext, positions: np.ndarray, faces: np.ndarray, prepared, single: dict) -> tuple[np.ndarray | None, dict]:
     from yor.models.adapters.triposr import inputCameraPosition, inputFovyDegrees
     from yor.models.registry import availability, getAdapter, modelSpecs
-    from yor.reconstruction.glasses import photoGlasses, priorFrameVertices, splitFrameImages
+    from yor.reconstruction.glasses import photoGlasses, priorFrameVertices, ruleGlasses, splitFrameImages
     from yor.reconstruction.texture import PhotoCamera
 
     if not single.get("faceParsing"):
         return None, {"applied": False, "reason": "disabled"}
-    for modelId in ("face-parsing", "mediapipe-face"):
-        status = availability(modelSpecs[modelId])
-        if not status["available"]:
-            return None, {"applied": False, "reason": f"{modelId}: {'; '.join(status['blockedReasons'])}"}
+    status = availability(modelSpecs["mediapipe-face"])
+    if not status["available"]:
+        return None, {"applied": False, "reason": f"mediapipe-face: {'; '.join(status['blockedReasons'])}"}
     image = np.ascontiguousarray(np.asarray(prepared.convert("RGB")))
     face = getAdapter("mediapipe-face").run(image)
     if face is None:
         return None, {"applied": False, "reason": "no face in the photo"}
-    parsed = photoGlasses(image, face.landmarksPx, getAdapter("face-parsing"))
+    # The parsing model is research-only; without it, landmark and skin-colour rules give the same classes and frame
+    parserStatus = availability(modelSpecs["face-parsing"])
+    if parserStatus["available"]:
+        parsed, model = photoGlasses(image, face.landmarksPx, getAdapter("face-parsing")), "face-parsing"
+    else:
+        foreground = cv2.imread(str(ctx.workDir / "masks" / "foreground.png"), cv2.IMREAD_GRAYSCALE) > 127
+        foreground = cv2.resize(foreground.astype(np.uint8), (image.shape[1], image.shape[0]), interpolation=cv2.INTER_NEAREST).astype(bool)
+        parsed, model = ruleGlasses(image, face.landmarksPx, foreground), "rules (mediapipe-face landmarks and photo skin colour)"
     cv2.imwrite(str(ctx.path("masks", "face_classes.png")), (parsed["classes"].astype(np.int16) + 1).astype(np.uint8))
-    summary = {k: v for k, v in parsed.items() if not isinstance(v, np.ndarray)}
-    info = {"applied": True, "model": "face-parsing", "classesImage": "masks/face_classes.png", "glasses": summary}
+    summary = {k: v for k, v in parsed.items() if not isinstance(v, np.ndarray) and k != "classSource"}
+    info = {"applied": True, "model": model, "classesImage": "masks/face_classes.png", "glasses": summary}
+    if not parserStatus["available"]:
+        info.update({"parserBlocked": "; ".join(parserStatus["blockedReasons"]), "classSource": parsed["classSource"]})
     if not parsed["found"]:
         return None, info
     removed, frameColour = splitFrameImages(image, parsed["frame"])

@@ -37,8 +37,30 @@ def photoGlasses(imageRgb: np.ndarray, landmarksPx: np.ndarray, parser) -> dict:
     region = glasses > 0.5
     if region.sum() < 200:
         return {"found": False, "classes": classes, "glassesPixels": int(region.sum())}
-    # The eyeglasses class covers lenses too. The frame is the thin dark structure in it: a black-hat (closing minus image)
-    # wider than a rim lifts rims and temples but not broad shadows behind a lens; Otsu splits its response inside the class
+    return {"found": True, "classes": classes, "glasses": glasses, "box": [int(x0), int(y0), int(x1), int(y1)], **frameInRegion(imageRgb, region)}
+
+
+# Without face parsing: landmarks place where a frame would be, and a frame must ring both eyes to count
+def ruleGlasses(imageRgb: np.ndarray, landmarksPx: np.ndarray, foreground: np.ndarray, minScore: float = 0.45) -> dict:
+    from yor.reconstruction.semantics import eyeOpenings, glassesRegionFromLandmarks, lowerRimScores, ruleClasses
+
+    # Lashes and pupils are thin and dark too; the landmark region has no lens boundary to keep them out, so the eyes are cut
+    region = glassesRegionFromLandmarks(imageRgb.shape[:2], landmarksPx)
+    split = frameInRegion(imageRgb, region, outerRing=False)
+    split["frame"] &= ~eyeOpenings(imageRgb.shape[:2], landmarksPx)
+    split["framePixels"] = int(split["frame"].sum())
+    scores = lowerRimScores(imageRgb, landmarksPx)
+    found = min(scores) >= minScore
+    classes, info = ruleClasses(imageRgb, foreground, landmarksPx, region if found else None)
+    result = {"found": found, "classes": classes, "classSource": info, "lowerRimScores": [round(v, 3) for v in scores]}
+    if found:
+        result.update({"glasses": region.astype(np.float32), **split})
+    return result
+
+
+# The eyeglasses region covers lenses too. The frame is the thin dark structure in it: a black-hat (closing minus image)
+# wider than a rim lifts rims and temples but not broad shadows behind a lens; Otsu splits its response inside the region
+def frameInRegion(imageRgb: np.ndarray, region: np.ndarray, outerRing: bool = True) -> dict:
     columns = np.nonzero(region.any(0))[0]
     kernel = int(2 * round(0.06 * (columns.max() - columns.min())) + 1)
     luminance = cv2.cvtColor(imageRgb, cv2.COLOR_RGB2GRAY).astype(np.float32)
@@ -46,16 +68,21 @@ def photoGlasses(imageRgb: np.ndarray, landmarksPx: np.ndarray, parser) -> dict:
     band = cv2.dilate(region.astype(np.uint8), np.ones((5, 5), np.uint8)).astype(bool)
     threshold = otsuThreshold(blackHat[band])
     frame = band & (blackHat > threshold)
-    # Rims that touch eyebrows or hair escape the black-hat; they are the dark part of the class's outer ring
+    # Rims that touch eyebrows or hair escape the black-hat; a parsed region's outer ring is the rim, so its dark part is frame
+    if outerRing:
+        frame |= rimRing(region, luminance, columns)
+    frame = cv2.morphologyEx(frame.astype(np.uint8), cv2.MORPH_OPEN, np.ones((3, 3), np.uint8)).astype(bool)
+    contrast = float(luminance[region & ~frame].mean() - luminance[frame].mean()) if frame.any() and (region & ~frame).any() else 0.0
+    return {"frame": frame, "blackHatKernelPx": kernel, "blackHatThreshold": threshold, "frameContrast": contrast, "glassesPixels": int(region.sum()), "framePixels": int(frame.sum())}
+
+
+def rimRing(region: np.ndarray, luminance: np.ndarray, columns: np.ndarray) -> np.ndarray:
     filled = region.astype(np.uint8).copy()
     contours, _ = cv2.findContours(filled, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_NONE)
     cv2.drawContours(filled, contours, -1, 1, cv2.FILLED)
+    band = cv2.dilate(region.astype(np.uint8), np.ones((5, 5), np.uint8)).astype(bool)
     ring = cv2.distanceTransform(filled, cv2.DIST_L2, 5) < 0.035 * (columns.max() - columns.min())
-    frame |= band & ring & (luminance <= otsuThreshold(luminance[region]))
-    frame = cv2.morphologyEx(frame.astype(np.uint8), cv2.MORPH_OPEN, np.ones((3, 3), np.uint8)).astype(bool)
-    contrast = float(luminance[region & ~frame].mean() - luminance[frame].mean()) if frame.any() and (region & ~frame).any() else 0.0
-    return {"found": True, "classes": classes, "glasses": glasses, "frame": frame, "box": [int(x0), int(y0), int(x1), int(y1)], "blackHatKernelPx": kernel, "blackHatThreshold": threshold, "frameContrast": contrast,
-            "glassesPixels": int(region.sum()), "framePixels": int(frame.sum())}
+    return band & ring & (luminance <= otsuThreshold(luminance[region]))
 
 
 # Photo with the frame painted out (skin and eyes continued inward) and an image of the frame's colour
