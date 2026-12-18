@@ -29,6 +29,8 @@ ml = [
   "PyMCubes", "xatlas", "imageio[ffmpeg]", "matplotlib", "click",
   "utils3d_moge @ git+https://github.com/EasternJournalist/utils3d-moge.git@62f09d58509485564e24d5d9f6aac9ee9ebc0c37",
 ]
+# TripoSG shape prior (high-fidelity single-view); its pinned source imports these
+shape-prior = ["diffusers>=0.32", "peft", "jaxtyping", "typeguard"]
 api = [
   "fastapi>=0.110", "uvicorn[standard]", "sqlalchemy>=2.0", "alembic>=1.13", "pydantic-settings>=2.2", "email-validator>=2.1",
   "python-multipart", "psycopg[binary]>=3.2", "pyjwt>=2.8", "bcrypt>=4.1", "boto3>=1.34", "celery>=5.3", "redis>=5.0", "httpx",

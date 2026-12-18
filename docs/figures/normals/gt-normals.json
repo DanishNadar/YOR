@@ -1,0 +1,1978 @@
+{
+ "head": {
+  "triposr": {
+   "icpFitness": 0.7781,
+   "views": [
+    {
+     "azimuthDeg": 0,
+     "elevationDeg": 10.0,
+     "silhouetteIou": 0.9091878714002742,
+     "meanAngleDeg": 17.435869904567923,
+     "medianAngleDeg": 12.812841204698925,
+     "within20Deg": 0.7377241494888553,
+     "within30Deg": 0.8473828277749846
+    },
+    {
+     "azimuthDeg": 45,
+     "elevationDeg": 10.0,
+     "silhouetteIou": 0.866202823105416,
+     "meanAngleDeg": 18.237356066328093,
+     "medianAngleDeg": 13.296304555922367,
+     "within20Deg": 0.7308870268708466,
+     "within30Deg": 0.850505634209766
+    },
+    {
+     "azimuthDeg": 90,
+     "elevationDeg": 10.0,
+     "silhouetteIou": 0.8174151380982501,
+     "meanAngleDeg": 18.049768822381154,
+     "medianAngleDeg": 12.96565687161559,
+     "within20Deg": 0.7465179262316224,
+     "within30Deg": 0.8607170492648956
+    },
+    {
+     "azimuthDeg": 135,
+     "elevationDeg": 10.0,
+     "silhouetteIou": 0.7981260225075604,
+     "meanAngleDeg": 15.79267645017225,
+     "medianAngleDeg": 10.688617050390683,
+     "within20Deg": 0.8042735573638115,
+     "within30Deg": 0.8785017702962917
+    },
+    {
+     "azimuthDeg": 180,
+     "elevationDeg": 10.0,
+     "silhouetteIou": 0.7757624171796438,
+     "meanAngleDeg": 14.710236284729115,
+     "medianAngleDeg": 10.030862446933028,
+     "within20Deg": 0.8224604761039433,
+     "within30Deg": 0.8911502816645466
+    },
+    {
+     "azimuthDeg": 225,
+     "elevationDeg": 10.0,
+     "silhouetteIou": 0.7993378792370788,
+     "meanAngleDeg": 15.31477277725197,
+     "medianAngleDeg": 10.701942282671922,
+     "within20Deg": 0.8139333621808741,
+     "within30Deg": 0.889781788959634
+    },
+    {
+     "azimuthDeg": 270,
+     "elevationDeg": 10.0,
+     "silhouetteIou": 0.8205101291067493,
+     "meanAngleDeg": 17.134379660253956,
+     "medianAngleDeg": 12.404326935516877,
+     "within20Deg": 0.7571318920301906,
+     "within30Deg": 0.8785339644364846
+    },
+    {
+     "azimuthDeg": 315,
+     "elevationDeg": 10.0,
+     "silhouetteIou": 0.8705935296764838,
+     "meanAngleDeg": 17.80506807722658,
+     "medianAngleDeg": 12.576429382070632,
+     "within20Deg": 0.7384986502785595,
+     "within30Deg": 0.8522198610074091
+    },
+    {
+     "azimuthDeg": 0,
+     "elevationDeg": 40.0,
+     "silhouetteIou": 0.8875039444619753,
+     "meanAngleDeg": 14.430753849316817,
+     "medianAngleDeg": 11.057370688529586,
+     "within20Deg": 0.8087111111111112,
+     "within30Deg": 0.9108148148148149
+    },
+    {
+     "azimuthDeg": 45,
+     "elevationDeg": 40.0,
+     "silhouetteIou": 0.8734910927944696,
+     "meanAngleDeg": 15.853136787758924,
+     "medianAngleDeg": 11.877355211886787,
+     "within20Deg": 0.7983684402776087,
+     "within30Deg": 0.8962620236210885
+    },
+    {
+     "azimuthDeg": 90,
+     "elevationDeg": 40.0,
+     "silhouetteIou": 0.8462971588262692,
+     "meanAngleDeg": 14.87169246579296,
+     "medianAngleDeg": 11.565905514178844,
+     "within20Deg": 0.8152021035895555,
+     "within30Deg": 0.9183024521494527
+    },
+    {
+     "azimuthDeg": 135,
+     "elevationDeg": 40.0,
+     "silhouetteIou": 0.8355273036688523,
+     "meanAngleDeg": 11.987843388241036,
+     "medianAngleDeg": 8.957981239320025,
+     "within20Deg": 0.8768945066794465,
+     "within30Deg": 0.9443479302701732
+    },
+    {
+     "azimuthDeg": 180,
+     "elevationDeg": 40.0,
+     "silhouetteIou": 0.812827417380661,
+     "meanAngleDeg": 10.821925909173233,
+     "medianAngleDeg": 8.198131191739956,
+     "within20Deg": 0.8880255390916757,
+     "within30Deg": 0.963136971449223
+    },
+    {
+     "azimuthDeg": 225,
+     "elevationDeg": 40.0,
+     "silhouetteIou": 0.8338895253274892,
+     "meanAngleDeg": 12.041836704063424,
+     "medianAngleDeg": 9.41114631695936,
+     "within20Deg": 0.887110261617489,
+     "within30Deg": 0.9503046231035719
+    },
+    {
+     "azimuthDeg": 270,
+     "elevationDeg": 40.0,
+     "silhouetteIou": 0.8501578103171729,
+     "meanAngleDeg": 14.169528482521535,
+     "medianAngleDeg": 10.855832599087975,
+     "within20Deg": 0.8275820096159698,
+     "within30Deg": 0.929462601180695
+    },
+    {
+     "azimuthDeg": 315,
+     "elevationDeg": 40.0,
+     "silhouetteIou": 0.8786550489121719,
+     "meanAngleDeg": 15.025631623959528,
+     "medianAngleDeg": 10.737341813371438,
+     "within20Deg": 0.8056823021232585,
+     "within30Deg": 0.9029628277666241
+    }
+   ],
+   "front": {
+    "meanAngleDeg": 16.46463605152631,
+    "within20Deg": 0.7699786133583734,
+    "silhouetteIou": 0.8809390517251319
+   },
+   "sides": {
+    "meanAngleDeg": 14.920312343834786,
+    "within20Deg": 0.8160807024136199,
+    "silhouetteIou": 0.8251576208861777
+   },
+   "back": {
+    "meanAngleDeg": 12.766081096951174,
+    "within20Deg": 0.8552430075978095,
+    "silhouetteIou": 0.7942949172801523
+   }
+  },
+  "prior": {
+   "icpFitness": 0.9234,
+   "views": [
+    {
+     "azimuthDeg": 0,
+     "elevationDeg": 10.0,
+     "silhouetteIou": 0.9339009287925697,
+     "meanAngleDeg": 17.64829674697499,
+     "medianAngleDeg": 13.503923978536104,
+     "within20Deg": 0.7179954693629482,
+     "within30Deg": 0.8718161224377038
+    },
+    {
+     "azimuthDeg": 45,
+     "elevationDeg": 10.0,
+     "silhouetteIou": 0.9255804521950725,
+     "meanAngleDeg": 17.22629950040068,
+     "medianAngleDeg": 12.991127433849364,
+     "within20Deg": 0.7299813780260708,
+     "within30Deg": 0.8734801183043049
+    },
+    {
+     "azimuthDeg": 90,
+     "elevationDeg": 10.0,
+     "silhouetteIou": 0.8828635730361162,
+     "meanAngleDeg": 13.248794973723026,
+     "medianAngleDeg": 10.094986653741586,
+     "within20Deg": 0.8185846079145424,
+     "within30Deg": 0.9195193008011653
+    },
+    {
+     "azimuthDeg": 135,
+     "elevationDeg": 10.0,
+     "silhouetteIou": 0.8799190243420728,
+     "meanAngleDeg": 15.599534943036343,
+     "medianAngleDeg": 10.683273696788275,
+     "within20Deg": 0.7180854048594355,
+     "within30Deg": 0.8554514337018124
+    },
+    {
+     "azimuthDeg": 180,
+     "elevationDeg": 10.0,
+     "silhouetteIou": 0.8951874676577127,
+     "meanAngleDeg": 17.821048604132308,
+     "medianAngleDeg": 14.155762820463337,
+     "within20Deg": 0.6447001944400652,
+     "within30Deg": 0.817436544221977
+    },
+    {
+     "azimuthDeg": 225,
+     "elevationDeg": 10.0,
+     "silhouetteIou": 0.880848775240796,
+     "meanAngleDeg": 14.983327806560778,
+     "medianAngleDeg": 10.299605059983719,
+     "within20Deg": 0.7457260213143873,
+     "within30Deg": 0.8760546181172292
+    },
+    {
+     "azimuthDeg": 270,
+     "elevationDeg": 10.0,
+     "silhouetteIou": 0.8835514416427279,
+     "meanAngleDeg": 13.468682955265843,
+     "medianAngleDeg": 10.103129378934593,
+     "within20Deg": 0.8303329520139683,
+     "within30Deg": 0.9210066831236077
+    },
+    {
+     "azimuthDeg": 315,
+     "elevationDeg": 10.0,
+     "silhouetteIou": 0.9229794780846212,
+     "meanAngleDeg": 17.526027766481384,
+     "medianAngleDeg": 12.932264503071082,
+     "within20Deg": 0.7214383749656876,
+     "within30Deg": 0.859676091133681
+    },
+    {
+     "azimuthDeg": 0,
+     "elevationDeg": 40.0,
+     "silhouetteIou": 0.93114736210377,
+     "meanAngleDeg": 13.794956550769609,
+     "medianAngleDeg": 10.446331036499926,
+     "within20Deg": 0.8057069197867229,
+     "within30Deg": 0.9070721274975098
+    },
+    {
+     "azimuthDeg": 45,
+     "elevationDeg": 40.0,
+     "silhouetteIou": 0.9305332964907433,
+     "meanAngleDeg": 14.307342551188688,
+     "medianAngleDeg": 10.295769691320167,
+     "within20Deg": 0.8182682028744507,
+     "within30Deg": 0.8979688799144792
+    },
+    {
+     "azimuthDeg": 90,
+     "elevationDeg": 40.0,
+     "silhouetteIou": 0.9006280014776505,
+     "meanAngleDeg": 11.653291008570429,
+     "medianAngleDeg": 8.37356399169667,
+     "within20Deg": 0.8694480253134889,
+     "within30Deg": 0.9448611273877886
+    },
+    {
+     "azimuthDeg": 135,
+     "elevationDeg": 40.0,
+     "silhouetteIou": 0.8756463677895476,
+     "meanAngleDeg": 11.497145941495635,
+     "medianAngleDeg": 7.632547610910988,
+     "within20Deg": 0.8485838779956427,
+     "within30Deg": 0.9406031418415319
+    },
+    {
+     "azimuthDeg": 180,
+     "elevationDeg": 40.0,
+     "silhouetteIou": 0.8703987351153714,
+     "meanAngleDeg": 13.095533743531766,
+     "medianAngleDeg": 8.851748836347427,
+     "within20Deg": 0.7957538601271571,
+     "within30Deg": 0.9067892824704814
+    },
+    {
+     "azimuthDeg": 225,
+     "elevationDeg": 40.0,
+     "silhouetteIou": 0.8784703253041967,
+     "meanAngleDeg": 11.34696875206842,
+     "medianAngleDeg": 7.907526669972121,
+     "within20Deg": 0.8651628222523745,
+     "within30Deg": 0.9448213478064225
+    },
+    {
+     "azimuthDeg": 270,
+     "elevationDeg": 40.0,
+     "silhouetteIou": 0.9055250948966681,
+     "meanAngleDeg": 11.784319162013919,
+     "medianAngleDeg": 8.510304755354937,
+     "within20Deg": 0.8783768048439683,
+     "within30Deg": 0.9456800186306474
+    },
+    {
+     "azimuthDeg": 315,
+     "elevationDeg": 40.0,
+     "silhouetteIou": 0.927743581212222,
+     "meanAngleDeg": 14.330560431681556,
+     "medianAngleDeg": 9.815673148036371,
+     "within20Deg": 0.8022713687985654,
+     "within30Deg": 0.8923490735206216
+    }
+   ],
+   "front": {
+    "meanAngleDeg": 15.805580591249482,
+    "within20Deg": 0.7659436189690744,
+    "silhouetteIou": 0.9286475164798332
+   },
+   "sides": {
+    "meanAngleDeg": 12.9477581928418,
+    "within20Deg": 0.821787564563476,
+    "silhouetteIou": 0.885931575466222
+   },
+   "back": {
+    "meanAngleDeg": 15.458291173832038,
+    "within20Deg": 0.7202270272836111,
+    "silhouetteIou": 0.882793101386542
+   }
+  },
+  "final": {
+   "icpFitness": 0.9235333333333333,
+   "views": [
+    {
+     "azimuthDeg": 0,
+     "elevationDeg": 10.0,
+     "silhouetteIou": 0.9338975179317818,
+     "meanAngleDeg": 17.636835634173632,
+     "medianAngleDeg": 13.492468135467524,
+     "within20Deg": 0.7177036136589678,
+     "within30Deg": 0.8720853132942866
+    },
+    {
+     "azimuthDeg": 45,
+     "elevationDeg": 10.0,
+     "silhouetteIou": 0.925529757680219,
+     "meanAngleDeg": 17.215728248676356,
+     "medianAngleDeg": 12.989460033812447,
+     "within20Deg": 0.729911814646437,
+     "within30Deg": 0.8734184148545763
+    },
+    {
+     "azimuthDeg": 90,
+     "elevationDeg": 10.0,
+     "silhouetteIou": 0.8827626855275144,
+     "meanAngleDeg": 13.259723270538343,
+     "medianAngleDeg": 10.095326713840118,
+     "within20Deg": 0.8182094081942337,
+     "within30Deg": 0.9195751138088012
+    },
+    {
+     "azimuthDeg": 135,
+     "elevationDeg": 10.0,
+     "silhouetteIou": 0.8798696489408977,
+     "meanAngleDeg": 15.596424383895567,
+     "medianAngleDeg": 10.687458992060947,
+     "within20Deg": 0.718013468013468,
+     "within30Deg": 0.8554994388327721
+    },
+    {
+     "azimuthDeg": 180,
+     "elevationDeg": 10.0,
+     "silhouetteIou": 0.8952295822356041,
+     "meanAngleDeg": 17.817899103130014,
+     "medianAngleDeg": 14.152582932519463,
+     "within20Deg": 0.6448052971779915,
+     "within30Deg": 0.817121236008198
+    },
+    {
+     "azimuthDeg": 225,
+     "elevationDeg": 10.0,
+     "silhouetteIou": 0.8807940543712106,
+     "meanAngleDeg": 14.972532090325831,
+     "medianAngleDeg": 10.303296641450984,
+     "within20Deg": 0.7455312534695238,
+     "within30Deg": 0.8764849561452204
+    },
+    {
+     "azimuthDeg": 270,
+     "elevationDeg": 10.0,
+     "silhouetteIou": 0.8839584996009577,
+     "meanAngleDeg": 13.486268126189561,
+     "medianAngleDeg": 10.109156967506813,
+     "within20Deg": 0.8300228722763934,
+     "within30Deg": 0.9207295052365475
+    },
+    {
+     "azimuthDeg": 315,
+     "elevationDeg": 10.0,
+     "silhouetteIou": 0.9232640648758236,
+     "meanAngleDeg": 17.522100925351143,
+     "medianAngleDeg": 12.934199952352554,
+     "within20Deg": 0.7212889767237594,
+     "within30Deg": 0.859409310496267
+    },
+    {
+     "azimuthDeg": 0,
+     "elevationDeg": 40.0,
+     "silhouetteIou": 0.9311436054124836,
+     "meanAngleDeg": 13.786851470582258,
+     "medianAngleDeg": 10.443576042063377,
+     "within20Deg": 0.8063986874487284,
+     "within30Deg": 0.9071838743700926
+    },
+    {
+     "azimuthDeg": 45,
+     "elevationDeg": 40.0,
+     "silhouetteIou": 0.9303713527851459,
+     "meanAngleDeg": 14.303411732309428,
+     "medianAngleDeg": 10.289633821513956,
+     "within20Deg": 0.8183654074602044,
+     "within30Deg": 0.8978379662627702
+    },
+    {
+     "azimuthDeg": 90,
+     "elevationDeg": 40.0,
+     "silhouetteIou": 0.9004696817774025,
+     "meanAngleDeg": 11.644129621215725,
+     "medianAngleDeg": 8.364883576874197,
+     "within20Deg": 0.869425071792768,
+     "within30Deg": 0.9450858582898669
+    },
+    {
+     "azimuthDeg": 135,
+     "elevationDeg": 40.0,
+     "silhouetteIou": 0.8757907420423737,
+     "meanAngleDeg": 11.51198657066251,
+     "medianAngleDeg": 7.635724800768271,
+     "within20Deg": 0.8481426278376519,
+     "within30Deg": 0.9404379729419858
+    },
+    {
+     "azimuthDeg": 180,
+     "elevationDeg": 40.0,
+     "silhouetteIou": 0.8702139222370436,
+     "meanAngleDeg": 13.10631351618152,
+     "medianAngleDeg": 8.869578023799292,
+     "within20Deg": 0.795787441807653,
+     "within30Deg": 0.9069490178267288
+    },
+    {
+     "azimuthDeg": 225,
+     "elevationDeg": 40.0,
+     "silhouetteIou": 0.8785636237210689,
+     "meanAngleDeg": 11.355797115629503,
+     "medianAngleDeg": 7.916859018971677,
+     "within20Deg": 0.8647747187517666,
+     "within30Deg": 0.9446548702583526
+    },
+    {
+     "azimuthDeg": 270,
+     "elevationDeg": 40.0,
+     "silhouetteIou": 0.905477357794296,
+     "meanAngleDeg": 11.791794318409803,
+     "medianAngleDeg": 8.527841214843255,
+     "within20Deg": 0.8783768048439683,
+     "within30Deg": 0.9454471355379599
+    },
+    {
+     "azimuthDeg": 315,
+     "elevationDeg": 40.0,
+     "silhouetteIou": 0.927636686259288,
+     "meanAngleDeg": 14.321379572211404,
+     "medianAngleDeg": 9.803399081480434,
+     "within20Deg": 0.8017813377966405,
+     "within30Deg": 0.8928208500209217
+    }
+   ],
+   "front": {
+    "meanAngleDeg": 15.797717930550704,
+    "within20Deg": 0.7659083062891229,
+    "silhouetteIou": 0.9286404974907904
+   },
+   "sides": {
+    "meanAngleDeg": 12.952331937108355,
+    "within20Deg": 0.8215620281474717,
+    "silhouetteIou": 0.8859607867219652
+   },
+   "back": {
+    "meanAngleDeg": 15.462106309655766,
+    "within20Deg": 0.7202963694928223,
+    "silhouetteIou": 0.8827217522363239
+   }
+  }
+ },
+ "armadillo": {
+  "triposr": {
+   "icpFitness": 0.7139,
+   "views": [
+    {
+     "azimuthDeg": 0,
+     "elevationDeg": 10.0,
+     "silhouetteIou": 0.7960825280752155,
+     "meanAngleDeg": 38.51995586460899,
+     "medianAngleDeg": 35.79151871903194,
+     "within20Deg": 0.22321369988845877,
+     "within30Deg": 0.4043697920083984
+    },
+    {
+     "azimuthDeg": 45,
+     "elevationDeg": 10.0,
+     "silhouetteIou": 0.5834859330780756,
+     "meanAngleDeg": 44.67591621825569,
+     "medianAngleDeg": 40.7882356640374,
+     "within20Deg": 0.2088445078459344,
+     "within30Deg": 0.3595815501664289
+    },
+    {
+     "azimuthDeg": 90,
+     "elevationDeg": 10.0,
+     "silhouetteIou": 0.2306412862687119,
+     "meanAngleDeg": 60.9847693785257,
+     "medianAngleDeg": 59.894669346952206,
+     "within20Deg": 0.09829059829059829,
+     "within30Deg": 0.19764957264957264
+    },
+    {
+     "azimuthDeg": 135,
+     "elevationDeg": 10.0,
+     "silhouetteIou": 0.5735279315551082,
+     "meanAngleDeg": 52.35576876062212,
+     "medianAngleDeg": 52.256887225893436,
+     "within20Deg": 0.08353808353808354,
+     "within30Deg": 0.18348543348543347
+    },
+    {
+     "azimuthDeg": 180,
+     "elevationDeg": 10.0,
+     "silhouetteIou": 0.7210622439409645,
+     "meanAngleDeg": 30.99338167535411,
+     "medianAngleDeg": 29.139316795880625,
+     "within20Deg": 0.276355421686747,
+     "within30Deg": 0.5186883899233297
+    },
+    {
+     "azimuthDeg": 225,
+     "elevationDeg": 10.0,
+     "silhouetteIou": 0.5864492107609208,
+     "meanAngleDeg": 53.09384708896772,
+     "medianAngleDeg": 52.753916532138604,
+     "within20Deg": 0.06447286059196995,
+     "within30Deg": 0.15908074756326568
+    },
+    {
+     "azimuthDeg": 270,
+     "elevationDeg": 10.0,
+     "silhouetteIou": 0.2188474036739837,
+     "meanAngleDeg": 59.157912231924904,
+     "medianAngleDeg": 54.892484705506654,
+     "within20Deg": 0.09303030303030303,
+     "within30Deg": 0.19818181818181818
+    },
+    {
+     "azimuthDeg": 315,
+     "elevationDeg": 10.0,
+     "silhouetteIou": 0.6064866061545273,
+     "meanAngleDeg": 42.65794504941351,
+     "medianAngleDeg": 37.623599080279085,
+     "within20Deg": 0.21454645008213177,
+     "within30Deg": 0.3841029384924256
+    },
+    {
+     "azimuthDeg": 0,
+     "elevationDeg": 40.0,
+     "silhouetteIou": 0.6437598276163299,
+     "meanAngleDeg": 40.502596890352834,
+     "medianAngleDeg": 36.329508621809964,
+     "within20Deg": 0.19567577347566492,
+     "within30Deg": 0.3856522525782522
+    },
+    {
+     "azimuthDeg": 45,
+     "elevationDeg": 40.0,
+     "silhouetteIou": 0.47332850591358916,
+     "meanAngleDeg": 48.829182808212245,
+     "medianAngleDeg": 44.33490969075394,
+     "within20Deg": 0.1638194798572157,
+     "within30Deg": 0.30481896991330953
+    },
+    {
+     "azimuthDeg": 90,
+     "elevationDeg": 40.0,
+     "silhouetteIou": 0.2894953599472846,
+     "meanAngleDeg": 61.36630126699869,
+     "medianAngleDeg": 59.10844790024262,
+     "within20Deg": 0.07056145675265554,
+     "within30Deg": 0.1640743550834598
+    },
+    {
+     "azimuthDeg": 135,
+     "elevationDeg": 40.0,
+     "silhouetteIou": 0.5480380842469705,
+     "meanAngleDeg": 53.549906376484635,
+     "medianAngleDeg": 53.612687940089785,
+     "within20Deg": 0.0705448802316399,
+     "within30Deg": 0.16311309993858034
+    },
+    {
+     "azimuthDeg": 180,
+     "elevationDeg": 40.0,
+     "silhouetteIou": 0.6392981139157361,
+     "meanAngleDeg": 38.165869571600695,
+     "medianAngleDeg": 37.34424707873855,
+     "within20Deg": 0.17217084984588288,
+     "within30Deg": 0.33869073829443713
+    },
+    {
+     "azimuthDeg": 225,
+     "elevationDeg": 40.0,
+     "silhouetteIou": 0.5493070096719513,
+     "meanAngleDeg": 54.709162025923916,
+     "medianAngleDeg": 55.22781091876662,
+     "within20Deg": 0.0691595570884008,
+     "within30Deg": 0.14312942457796332
+    },
+    {
+     "azimuthDeg": 270,
+     "elevationDeg": 40.0,
+     "silhouetteIou": 0.28491290227339827,
+     "meanAngleDeg": 61.62543630195217,
+     "medianAngleDeg": 59.51220846667225,
+     "within20Deg": 0.08663212435233161,
+     "within30Deg": 0.17202072538860103
+    },
+    {
+     "azimuthDeg": 315,
+     "elevationDeg": 40.0,
+     "silhouetteIou": 0.49987754102375703,
+     "meanAngleDeg": 46.23165799012093,
+     "medianAngleDeg": 40.58515049307779,
+     "within20Deg": 0.17258696717295444,
+     "within30Deg": 0.33561979421852034
+    }
+   ],
+   "front": {
+    "meanAngleDeg": 43.569542470160705,
+    "within20Deg": 0.1964478130537267,
+    "silhouetteIou": 0.6005034903102491
+   },
+   "sides": {
+    "meanAngleDeg": 57.10538792892498,
+    "within20Deg": 0.07952873298449784,
+    "silhouetteIou": 0.41015239854979113
+   },
+   "back": {
+    "meanAngleDeg": 34.579625623477405,
+    "within20Deg": 0.22426313576631493,
+    "silhouetteIou": 0.6801801789283504
+   }
+  },
+  "prior": {
+   "icpFitness": 0.9380666666666667,
+   "views": [
+    {
+     "azimuthDeg": 0,
+     "elevationDeg": 10.0,
+     "silhouetteIou": 0.9337844369260513,
+     "meanAngleDeg": 23.925180223210887,
+     "medianAngleDeg": 18.5012987706704,
+     "within20Deg": 0.5446284794110882,
+     "within30Deg": 0.7405682079595123
+    },
+    {
+     "azimuthDeg": 45,
+     "elevationDeg": 10.0,
+     "silhouetteIou": 0.8268390997648639,
+     "meanAngleDeg": 26.33037281924445,
+     "medianAngleDeg": 20.307630227277336,
+     "within20Deg": 0.49075766808856386,
+     "within30Deg": 0.6940889701401585
+    },
+    {
+     "azimuthDeg": 90,
+     "elevationDeg": 10.0,
+     "silhouetteIou": 0.8376573488564506,
+     "meanAngleDeg": 24.1168504729823,
+     "medianAngleDeg": 20.124365960404774,
+     "within20Deg": 0.49548469027797376,
+     "within30Deg": 0.743050656130944
+    },
+    {
+     "azimuthDeg": 135,
+     "elevationDeg": 10.0,
+     "silhouetteIou": 0.8728869485760699,
+     "meanAngleDeg": 18.36082064348302,
+     "medianAngleDeg": 14.609774975159732,
+     "within20Deg": 0.6652515266065717,
+     "within30Deg": 0.8526897353881943
+    },
+    {
+     "azimuthDeg": 180,
+     "elevationDeg": 10.0,
+     "silhouetteIou": 0.9059375946682824,
+     "meanAngleDeg": 15.64042753094086,
+     "medianAngleDeg": 12.723227327827837,
+     "within20Deg": 0.7370562336287132,
+     "within30Deg": 0.9012985565401549
+    },
+    {
+     "azimuthDeg": 225,
+     "elevationDeg": 10.0,
+     "silhouetteIou": 0.8517673888255416,
+     "meanAngleDeg": 19.97905381985477,
+     "medianAngleDeg": 16.21237150779931,
+     "within20Deg": 0.6067299501034441,
+     "within30Deg": 0.8147133990507485
+    },
+    {
+     "azimuthDeg": 270,
+     "elevationDeg": 10.0,
+     "silhouetteIou": 0.8392005157962604,
+     "meanAngleDeg": 27.92851818148025,
+     "medianAngleDeg": 21.589582535774042,
+     "within20Deg": 0.46027965580823604,
+     "within30Deg": 0.6576521204671174
+    },
+    {
+     "azimuthDeg": 315,
+     "elevationDeg": 10.0,
+     "silhouetteIou": 0.8273446690193562,
+     "meanAngleDeg": 30.204244607223018,
+     "medianAngleDeg": 21.835111916114478,
+     "within20Deg": 0.4659083564919537,
+     "within30Deg": 0.6372390615911588
+    },
+    {
+     "azimuthDeg": 0,
+     "elevationDeg": 40.0,
+     "silhouetteIou": 0.8349782866166601,
+     "meanAngleDeg": 31.98781512344575,
+     "medianAngleDeg": 23.32801078304608,
+     "within20Deg": 0.4282337048294495,
+     "within30Deg": 0.6158730158730159
+    },
+    {
+     "azimuthDeg": 45,
+     "elevationDeg": 40.0,
+     "silhouetteIou": 0.820582022999296,
+     "meanAngleDeg": 31.314793041798925,
+     "medianAngleDeg": 24.560349662296478,
+     "within20Deg": 0.39725439725439726,
+     "within30Deg": 0.604962104962105
+    },
+    {
+     "azimuthDeg": 90,
+     "elevationDeg": 40.0,
+     "silhouetteIou": 0.7936076874869438,
+     "meanAngleDeg": 27.05854630624921,
+     "medianAngleDeg": 21.638300847451575,
+     "within20Deg": 0.4584101079231377,
+     "within30Deg": 0.6862332192682284
+    },
+    {
+     "azimuthDeg": 135,
+     "elevationDeg": 40.0,
+     "silhouetteIou": 0.8031663516068053,
+     "meanAngleDeg": 20.372726966884336,
+     "medianAngleDeg": 16.116302850170673,
+     "within20Deg": 0.6127684613121507,
+     "within30Deg": 0.8142983230361871
+    },
+    {
+     "azimuthDeg": 180,
+     "elevationDeg": 40.0,
+     "silhouetteIou": 0.8613775901765157,
+     "meanAngleDeg": 17.98818054997987,
+     "medianAngleDeg": 14.825241688462228,
+     "within20Deg": 0.6567546497382782,
+     "within30Deg": 0.8557745851431117
+    },
+    {
+     "azimuthDeg": 225,
+     "elevationDeg": 40.0,
+     "silhouetteIou": 0.8381986649397231,
+     "meanAngleDeg": 22.036774964217095,
+     "medianAngleDeg": 17.59335006836351,
+     "within20Deg": 0.5662664923332937,
+     "within30Deg": 0.7692856293830976
+    },
+    {
+     "azimuthDeg": 270,
+     "elevationDeg": 40.0,
+     "silhouetteIou": 0.7956704473487247,
+     "meanAngleDeg": 29.206511080095627,
+     "medianAngleDeg": 22.36533769792984,
+     "within20Deg": 0.4460202604920405,
+     "within30Deg": 0.6407380607814761
+    },
+    {
+     "azimuthDeg": 315,
+     "elevationDeg": 40.0,
+     "silhouetteIou": 0.8299233473575011,
+     "meanAngleDeg": 31.808274170981264,
+     "medianAngleDeg": 23.49752080829301,
+     "within20Deg": 0.42527777777777775,
+     "within30Deg": 0.6084027777777777
+    }
+   ],
+   "front": {
+    "meanAngleDeg": 29.261779997650716,
+    "within20Deg": 0.45867673064220504,
+    "silhouetteIou": 0.8455753104472881
+   },
+   "sides": {
+    "meanAngleDeg": 23.632475304405826,
+    "within20Deg": 0.538901393107106,
+    "silhouetteIou": 0.8290194191795649
+   },
+   "back": {
+    "meanAngleDeg": 16.814304040460364,
+    "within20Deg": 0.6969054416834957,
+    "silhouetteIou": 0.883657592422399
+   }
+  },
+  "final": {
+   "icpFitness": 0.9380666666666667,
+   "views": [
+    {
+     "azimuthDeg": 0,
+     "elevationDeg": 10.0,
+     "silhouetteIou": 0.9337342927719902,
+     "meanAngleDeg": 23.925587829417758,
+     "medianAngleDeg": 18.501914507107045,
+     "within20Deg": 0.544570968484012,
+     "within30Deg": 0.7405106970324362
+    },
+    {
+     "azimuthDeg": 45,
+     "elevationDeg": 10.0,
+     "silhouetteIou": 0.826783114992722,
+     "meanAngleDeg": 26.324086177500657,
+     "medianAngleDeg": 20.3082437011876,
+     "within20Deg": 0.49079089924160346,
+     "within30Deg": 0.6942713976164681
+    },
+    {
+     "azimuthDeg": 90,
+     "elevationDeg": 10.0,
+     "silhouetteIou": 0.8376573488564506,
+     "meanAngleDeg": 24.12058797246348,
+     "medianAngleDeg": 20.12341683610739,
+     "within20Deg": 0.49562579370678705,
+     "within30Deg": 0.7429801044165373
+    },
+    {
+     "azimuthDeg": 135,
+     "elevationDeg": 10.0,
+     "silhouetteIou": 0.8729312620570616,
+     "meanAngleDeg": 18.361005342504267,
+     "medianAngleDeg": 14.609526099904947,
+     "within20Deg": 0.6653096830473975,
+     "within30Deg": 0.8528060482698459
+    },
+    {
+     "azimuthDeg": 180,
+     "elevationDeg": 10.0,
+     "silhouetteIou": 0.9059375946682824,
+     "meanAngleDeg": 15.640350516500048,
+     "medianAngleDeg": 12.72418576015544,
+     "within20Deg": 0.7370562336287132,
+     "within30Deg": 0.9013542885805049
+    },
+    {
+     "azimuthDeg": 225,
+     "elevationDeg": 10.0,
+     "silhouetteIou": 0.8517673888255416,
+     "meanAngleDeg": 19.978689533073233,
+     "medianAngleDeg": 16.21256149288415,
+     "within20Deg": 0.6067299501034441,
+     "within30Deg": 0.8147742485091882
+    },
+    {
+     "azimuthDeg": 270,
+     "elevationDeg": 10.0,
+     "silhouetteIou": 0.8392005157962604,
+     "meanAngleDeg": 27.923681308730554,
+     "medianAngleDeg": 21.589724900846548,
+     "within20Deg": 0.4603564843269822,
+     "within30Deg": 0.6577289489858635
+    },
+    {
+     "azimuthDeg": 315,
+     "elevationDeg": 10.0,
+     "silhouetteIou": 0.8273446690193562,
+     "meanAngleDeg": 30.204724719133004,
+     "medianAngleDeg": 21.835443651062263,
+     "within20Deg": 0.4659083564919537,
+     "within30Deg": 0.6372390615911588
+    },
+    {
+     "azimuthDeg": 0,
+     "elevationDeg": 40.0,
+     "silhouetteIou": 0.8349311978344236,
+     "meanAngleDeg": 31.987981468347172,
+     "medianAngleDeg": 23.331617047569885,
+     "within20Deg": 0.4283012495778453,
+     "within30Deg": 0.6158730158730159
+    },
+    {
+     "azimuthDeg": 45,
+     "elevationDeg": 40.0,
+     "silhouetteIou": 0.820582022999296,
+     "meanAngleDeg": 31.324705718062564,
+     "medianAngleDeg": 24.561424421355138,
+     "within20Deg": 0.3971828971828972,
+     "within30Deg": 0.6051051051051051
+    },
+    {
+     "azimuthDeg": 90,
+     "elevationDeg": 40.0,
+     "silhouetteIou": 0.7936491356348253,
+     "meanAngleDeg": 27.0586762767537,
+     "medianAngleDeg": 21.63759499738633,
+     "within20Deg": 0.4584759147143985,
+     "within30Deg": 0.6862990260594893
+    },
+    {
+     "azimuthDeg": 135,
+     "elevationDeg": 40.0,
+     "silhouetteIou": 0.8031663516068053,
+     "meanAngleDeg": 20.372732067749745,
+     "medianAngleDeg": 16.112002319595433,
+     "within20Deg": 0.6127684613121507,
+     "within30Deg": 0.8142983230361871
+    },
+    {
+     "azimuthDeg": 180,
+     "elevationDeg": 40.0,
+     "silhouetteIou": 0.8613775901765157,
+     "meanAngleDeg": 17.98341496930245,
+     "medianAngleDeg": 14.822988030385993,
+     "within20Deg": 0.6567546497382782,
+     "within30Deg": 0.8557745851431117
+    },
+    {
+     "azimuthDeg": 225,
+     "elevationDeg": 40.0,
+     "silhouetteIou": 0.8381986649397231,
+     "meanAngleDeg": 22.036320962048734,
+     "medianAngleDeg": 17.592969180880427,
+     "within20Deg": 0.5662664923332937,
+     "within30Deg": 0.7693450612147866
+    },
+    {
+     "azimuthDeg": 270,
+     "elevationDeg": 40.0,
+     "silhouetteIou": 0.7956704473487247,
+     "meanAngleDeg": 29.2061428813668,
+     "medianAngleDeg": 22.366130821740228,
+     "within20Deg": 0.4459479015918958,
+     "within30Deg": 0.6407380607814761
+    },
+    {
+     "azimuthDeg": 315,
+     "elevationDeg": 40.0,
+     "silhouetteIou": 0.8299233473575011,
+     "meanAngleDeg": 31.80852400514247,
+     "medianAngleDeg": 23.494041874304628,
+     "within20Deg": 0.42527777777777775,
+     "within30Deg": 0.6084722222222222
+    }
+   ],
+   "front": {
+    "meanAngleDeg": 29.262601652933935,
+    "within20Deg": 0.4586720247926815,
+    "silhouetteIou": 0.8455497741625481
+   },
+   "sides": {
+    "meanAngleDeg": 23.632229543086314,
+    "within20Deg": 0.5389350851420436,
+    "silhouetteIou": 0.829030139383174
+   },
+   "back": {
+    "meanAngleDeg": 16.81188274290125,
+    "within20Deg": 0.6969054416834957,
+    "silhouetteIou": 0.883657592422399
+   }
+  }
+ },
+ "bunny": {
+  "triposr": {
+   "icpFitness": 0.6288666666666667,
+   "views": [
+    {
+     "azimuthDeg": 0,
+     "elevationDeg": 10.0,
+     "silhouetteIou": 0.9692637598284489,
+     "meanAngleDeg": 24.58215059194275,
+     "medianAngleDeg": 20.95184773966878,
+     "within20Deg": 0.47414997671169073,
+     "within30Deg": 0.6951560316721006
+    },
+    {
+     "azimuthDeg": 45,
+     "elevationDeg": 10.0,
+     "silhouetteIou": 0.8802983062273532,
+     "meanAngleDeg": 25.108801029684912,
+     "medianAngleDeg": 22.21285923534461,
+     "within20Deg": 0.4291389460584885,
+     "within30Deg": 0.7020533192935433
+    },
+    {
+     "azimuthDeg": 90,
+     "elevationDeg": 10.0,
+     "silhouetteIou": 0.6627005205566769,
+     "meanAngleDeg": 24.861691324900036,
+     "medianAngleDeg": 19.928947210390277,
+     "within20Deg": 0.5016832318050657,
+     "within30Deg": 0.7168964411670408
+    },
+    {
+     "azimuthDeg": 135,
+     "elevationDeg": 10.0,
+     "silhouetteIou": 0.6792311998507184,
+     "meanAngleDeg": 26.822576508887952,
+     "medianAngleDeg": 21.81343353185201,
+     "within20Deg": 0.46146978021978025,
+     "within30Deg": 0.6528159340659341
+    },
+    {
+     "azimuthDeg": 180,
+     "elevationDeg": 10.0,
+     "silhouetteIou": 0.8435466148254586,
+     "meanAngleDeg": 29.44653149788418,
+     "medianAngleDeg": 25.687909621573,
+     "within20Deg": 0.35596192384769537,
+     "within30Deg": 0.6012024048096193
+    },
+    {
+     "azimuthDeg": 225,
+     "elevationDeg": 10.0,
+     "silhouetteIou": 0.7798620457604307,
+     "meanAngleDeg": 34.9914369649678,
+     "medianAngleDeg": 29.25022203026287,
+     "within20Deg": 0.2944126847157804,
+     "within30Deg": 0.5155862366519254
+    },
+    {
+     "azimuthDeg": 270,
+     "elevationDeg": 10.0,
+     "silhouetteIou": 0.5853173664031808,
+     "meanAngleDeg": 32.860929185423174,
+     "medianAngleDeg": 29.341514876231052,
+     "within20Deg": 0.2906356137797186,
+     "within30Deg": 0.5139091056121624
+    },
+    {
+     "azimuthDeg": 315,
+     "elevationDeg": 10.0,
+     "silhouetteIou": 0.7522332715321085,
+     "meanAngleDeg": 28.383305420303554,
+     "medianAngleDeg": 25.074459591014765,
+     "within20Deg": 0.38090970199417434,
+     "within30Deg": 0.6064866681604302
+    },
+    {
+     "azimuthDeg": 0,
+     "elevationDeg": 40.0,
+     "silhouetteIou": 0.8830985915492958,
+     "meanAngleDeg": 25.85980922915611,
+     "medianAngleDeg": 22.853916988971754,
+     "within20Deg": 0.4217854217854218,
+     "within30Deg": 0.671235829130566
+    },
+    {
+     "azimuthDeg": 45,
+     "elevationDeg": 40.0,
+     "silhouetteIou": 0.8261044499879295,
+     "meanAngleDeg": 25.415550603429377,
+     "medianAngleDeg": 22.91827028030022,
+     "within20Deg": 0.41968634326904347,
+     "within30Deg": 0.6910188973309955
+    },
+    {
+     "azimuthDeg": 90,
+     "elevationDeg": 40.0,
+     "silhouetteIou": 0.7138408304498269,
+     "meanAngleDeg": 24.766417363281775,
+     "medianAngleDeg": 20.43969011370984,
+     "within20Deg": 0.48992452046257184,
+     "within30Deg": 0.7021674399279828
+    },
+    {
+     "azimuthDeg": 135,
+     "elevationDeg": 40.0,
+     "silhouetteIou": 0.6456961961710467,
+     "meanAngleDeg": 28.4580360598802,
+     "medianAngleDeg": 18.711745923705422,
+     "within20Deg": 0.5315953307392997,
+     "within30Deg": 0.707704280155642
+    },
+    {
+     "azimuthDeg": 180,
+     "elevationDeg": 40.0,
+     "silhouetteIou": 0.7244704992435703,
+     "meanAngleDeg": 31.42408838507515,
+     "medianAngleDeg": 24.575290427733982,
+     "within20Deg": 0.40374575828765336,
+     "within30Deg": 0.5956669276951188
+    },
+    {
+     "azimuthDeg": 225,
+     "elevationDeg": 40.0,
+     "silhouetteIou": 0.6947114199812706,
+     "meanAngleDeg": 37.477781490165036,
+     "medianAngleDeg": 30.648712075787863,
+     "within20Deg": 0.3151472153245832,
+     "within30Deg": 0.489251507626818
+    },
+    {
+     "azimuthDeg": 270,
+     "elevationDeg": 40.0,
+     "silhouetteIou": 0.5113381230354738,
+     "meanAngleDeg": 38.65577670225245,
+     "medianAngleDeg": 33.27668433074692,
+     "within20Deg": 0.27420417124039514,
+     "within30Deg": 0.4495060373216246
+    },
+    {
+     "azimuthDeg": 315,
+     "elevationDeg": 40.0,
+     "silhouetteIou": 0.7712426978226234,
+     "meanAngleDeg": 28.550071766530152,
+     "medianAngleDeg": 25.19844800055311,
+     "within20Deg": 0.3780340850404545,
+     "within30Deg": 0.599529465771504
+    }
+   ],
+   "front": {
+    "meanAngleDeg": 26.31661477350781,
+    "within20Deg": 0.41728407914321225,
+    "silhouetteIou": 0.8470401794912933
+   },
+   "sides": {
+    "meanAngleDeg": 31.1118306999698,
+    "within20Deg": 0.3948840685358993,
+    "silhouetteIou": 0.6590872127760781
+   },
+   "back": {
+    "meanAngleDeg": 30.435309941479666,
+    "within20Deg": 0.3798538410676744,
+    "silhouetteIou": 0.7840085570345144
+   }
+  },
+  "prior": {
+   "icpFitness": 0.769,
+   "views": [
+    {
+     "azimuthDeg": 0,
+     "elevationDeg": 10.0,
+     "silhouetteIou": 0.926448901341985,
+     "meanAngleDeg": 25.005828447440475,
+     "medianAngleDeg": 17.325707260369754,
+     "within20Deg": 0.5767837956146286,
+     "within30Deg": 0.75804846989534
+    },
+    {
+     "azimuthDeg": 45,
+     "elevationDeg": 10.0,
+     "silhouetteIou": 0.9051329832288667,
+     "meanAngleDeg": 22.9803004441549,
+     "medianAngleDeg": 14.399960386743881,
+     "within20Deg": 0.6406513194834362,
+     "within30Deg": 0.7705408946284859
+    },
+    {
+     "azimuthDeg": 90,
+     "elevationDeg": 10.0,
+     "silhouetteIou": 0.9006955980066446,
+     "meanAngleDeg": 18.90786987130732,
+     "medianAngleDeg": 11.441897604513901,
+     "within20Deg": 0.7502161258717077,
+     "within30Deg": 0.8588553973834361
+    },
+    {
+     "azimuthDeg": 135,
+     "elevationDeg": 10.0,
+     "silhouetteIou": 0.9238090705753581,
+     "meanAngleDeg": 16.32374718681286,
+     "medianAngleDeg": 12.061275381540252,
+     "within20Deg": 0.7619513702864208,
+     "within30Deg": 0.895167937358335
+    },
+    {
+     "azimuthDeg": 180,
+     "elevationDeg": 10.0,
+     "silhouetteIou": 0.937944463257704,
+     "meanAngleDeg": 18.76135663782975,
+     "medianAngleDeg": 13.527164217420527,
+     "within20Deg": 0.696813791858471,
+     "within30Deg": 0.8568462857658633
+    },
+    {
+     "azimuthDeg": 225,
+     "elevationDeg": 10.0,
+     "silhouetteIou": 0.9120094622565792,
+     "meanAngleDeg": 20.385780214837823,
+     "medianAngleDeg": 15.487851623054762,
+     "within20Deg": 0.6456229735988884,
+     "within30Deg": 0.8219546086150996
+    },
+    {
+     "azimuthDeg": 270,
+     "elevationDeg": 10.0,
+     "silhouetteIou": 0.8595669183877718,
+     "meanAngleDeg": 21.411648966159945,
+     "medianAngleDeg": 15.768351745105507,
+     "within20Deg": 0.6229690394284202,
+     "within30Deg": 0.7934903413601482
+    },
+    {
+     "azimuthDeg": 315,
+     "elevationDeg": 10.0,
+     "silhouetteIou": 0.9244500698324022,
+     "meanAngleDeg": 23.77646236483733,
+     "medianAngleDeg": 17.745512464043543,
+     "within20Deg": 0.5585194277890563,
+     "within30Deg": 0.7431660450403663
+    },
+    {
+     "azimuthDeg": 0,
+     "elevationDeg": 40.0,
+     "silhouetteIou": 0.907554902567275,
+     "meanAngleDeg": 20.837673201341712,
+     "medianAngleDeg": 13.802840788106133,
+     "within20Deg": 0.6764367571252077,
+     "within30Deg": 0.8186852980019597
+    },
+    {
+     "azimuthDeg": 45,
+     "elevationDeg": 40.0,
+     "silhouetteIou": 0.9040311776884666,
+     "meanAngleDeg": 18.611442080386123,
+     "medianAngleDeg": 11.850750760969694,
+     "within20Deg": 0.7404014549373569,
+     "within30Deg": 0.8560779559028245
+    },
+    {
+     "azimuthDeg": 90,
+     "elevationDeg": 40.0,
+     "silhouetteIou": 0.9078427594180557,
+     "meanAngleDeg": 14.915175839359732,
+     "medianAngleDeg": 10.700428251107688,
+     "within20Deg": 0.8200583709206686,
+     "within30Deg": 0.9165295834438844
+    },
+    {
+     "azimuthDeg": 135,
+     "elevationDeg": 40.0,
+     "silhouetteIou": 0.9053234002664167,
+     "meanAngleDeg": 16.27851197138821,
+     "medianAngleDeg": 11.940617408631066,
+     "within20Deg": 0.7574386920980927,
+     "within30Deg": 0.8906267029972752
+    },
+    {
+     "azimuthDeg": 180,
+     "elevationDeg": 40.0,
+     "silhouetteIou": 0.9116630871229807,
+     "meanAngleDeg": 18.15737721700171,
+     "medianAngleDeg": 13.414916209073727,
+     "within20Deg": 0.7007067499743931,
+     "within30Deg": 0.8626446788896855
+    },
+    {
+     "azimuthDeg": 225,
+     "elevationDeg": 40.0,
+     "silhouetteIou": 0.8930439837240844,
+     "meanAngleDeg": 20.030913107070035,
+     "medianAngleDeg": 15.005218507301807,
+     "within20Deg": 0.6682577565632458,
+     "within30Deg": 0.8424278585376438
+    },
+    {
+     "azimuthDeg": 270,
+     "elevationDeg": 40.0,
+     "silhouetteIou": 0.8485639686684073,
+     "meanAngleDeg": 20.013109474775526,
+     "medianAngleDeg": 15.056444798780532,
+     "within20Deg": 0.6708333333333333,
+     "within30Deg": 0.8336538461538462
+    },
+    {
+     "azimuthDeg": 315,
+     "elevationDeg": 40.0,
+     "silhouetteIou": 0.8923705722070845,
+     "meanAngleDeg": 21.655521297877172,
+     "medianAngleDeg": 15.445296915745377,
+     "within20Deg": 0.6293235061858384,
+     "within30Deg": 0.7882074230060542
+    }
+   ],
+   "front": {
+    "meanAngleDeg": 22.144537972672953,
+    "within20Deg": 0.6370193768559207,
+    "silhouetteIou": 0.9099981011443466
+   },
+   "sides": {
+    "meanAngleDeg": 18.53334457896393,
+    "within20Deg": 0.7121684577625972,
+    "silhouetteIou": 0.8938568951629147
+   },
+   "back": {
+    "meanAngleDeg": 18.45936692741573,
+    "within20Deg": 0.698760270916432,
+    "silhouetteIou": 0.9248037751903424
+   }
+  },
+  "final": {
+   "icpFitness": 0.7690666666666667,
+   "views": [
+    {
+     "azimuthDeg": 0,
+     "elevationDeg": 10.0,
+     "silhouetteIou": 0.9262222549959442,
+     "meanAngleDeg": 24.976864467800564,
+     "medianAngleDeg": 17.32523905595049,
+     "within20Deg": 0.577166514071892,
+     "within30Deg": 0.7583694916603638
+    },
+    {
+     "azimuthDeg": 45,
+     "elevationDeg": 10.0,
+     "silhouetteIou": 0.9051249470563321,
+     "meanAngleDeg": 22.974011986143758,
+     "medianAngleDeg": 14.43587034494149,
+     "within20Deg": 0.640430510060833,
+     "within30Deg": 0.7707533926064577
+    },
+    {
+     "azimuthDeg": 90,
+     "elevationDeg": 10.0,
+     "silhouetteIou": 0.9007891184716021,
+     "meanAngleDeg": 18.935615033881948,
+     "medianAngleDeg": 11.463581524352476,
+     "within20Deg": 0.7507924615295949,
+     "within30Deg": 0.8582790617255489
+    },
+    {
+     "azimuthDeg": 135,
+     "elevationDeg": 10.0,
+     "silhouetteIou": 0.9239590768498691,
+     "meanAngleDeg": 16.333828492663848,
+     "medianAngleDeg": 12.068506871703438,
+     "within20Deg": 0.7610341453365608,
+     "within30Deg": 0.8945769171344697
+    },
+    {
+     "azimuthDeg": 180,
+     "elevationDeg": 10.0,
+     "silhouetteIou": 0.9377354497354498,
+     "meanAngleDeg": 18.77344103633573,
+     "medianAngleDeg": 13.530340068469906,
+     "within20Deg": 0.6964882188318137,
+     "within30Deg": 0.8560530829647016
+    },
+    {
+     "azimuthDeg": 225,
+     "elevationDeg": 10.0,
+     "silhouetteIou": 0.9117174959871589,
+     "meanAngleDeg": 20.345905731037305,
+     "medianAngleDeg": 15.474033609368654,
+     "within20Deg": 0.6456634544106745,
+     "within30Deg": 0.8221367679762788
+    },
+    {
+     "azimuthDeg": 270,
+     "elevationDeg": 10.0,
+     "silhouetteIou": 0.860015467904099,
+     "meanAngleDeg": 21.48104766940871,
+     "medianAngleDeg": 15.77946338405396,
+     "within20Deg": 0.6225666525603047,
+     "within30Deg": 0.7932183664832839
+    },
+    {
+     "azimuthDeg": 315,
+     "elevationDeg": 10.0,
+     "silhouetteIou": 0.924362779329609,
+     "meanAngleDeg": 23.768339621828535,
+     "medianAngleDeg": 17.72113410517081,
+     "within20Deg": 0.5582416544690495,
+     "within30Deg": 0.7435667406393125
+    },
+    {
+     "azimuthDeg": 0,
+     "elevationDeg": 40.0,
+     "silhouetteIou": 0.9076322301268172,
+     "meanAngleDeg": 20.86684733162275,
+     "medianAngleDeg": 13.796402900708467,
+     "within20Deg": 0.6764217252396166,
+     "within30Deg": 0.8178061767838126
+    },
+    {
+     "azimuthDeg": 45,
+     "elevationDeg": 40.0,
+     "silhouetteIou": 0.9040678791815524,
+     "meanAngleDeg": 18.612590077714437,
+     "medianAngleDeg": 11.832341313891538,
+     "within20Deg": 0.7399973056715614,
+     "within30Deg": 0.8555390902150972
+    },
+    {
+     "azimuthDeg": 90,
+     "elevationDeg": 40.0,
+     "silhouetteIou": 0.9079302370398921,
+     "meanAngleDeg": 14.8957742150151,
+     "medianAngleDeg": 10.703695087425949,
+     "within20Deg": 0.820270628814009,
+     "within30Deg": 0.9161581321305386
+    },
+    {
+     "azimuthDeg": 135,
+     "elevationDeg": 40.0,
+     "silhouetteIou": 0.9055114225094982,
+     "meanAngleDeg": 16.282536415736164,
+     "medianAngleDeg": 11.944422766626914,
+     "within20Deg": 0.7577920662598082,
+     "within30Deg": 0.890693112467306
+    },
+    {
+     "azimuthDeg": 180,
+     "elevationDeg": 40.0,
+     "silhouetteIou": 0.9117908008405323,
+     "meanAngleDeg": 18.147729964257717,
+     "medianAngleDeg": 13.40831776902364,
+     "within20Deg": 0.7000409710130083,
+     "within30Deg": 0.8622349687596026
+    },
+    {
+     "azimuthDeg": 225,
+     "elevationDeg": 40.0,
+     "silhouetteIou": 0.8931356876423,
+     "meanAngleDeg": 19.981017657681818,
+     "medianAngleDeg": 14.995567905390024,
+     "within20Deg": 0.668438466127895,
+     "within30Deg": 0.8422736887780008
+    },
+    {
+     "azimuthDeg": 270,
+     "elevationDeg": 40.0,
+     "silhouetteIou": 0.8486562942008486,
+     "meanAngleDeg": 20.007184635826974,
+     "medianAngleDeg": 15.045548951749797,
+     "within20Deg": 0.6712820512820513,
+     "within30Deg": 0.833974358974359
+    },
+    {
+     "azimuthDeg": 315,
+     "elevationDeg": 40.0,
+     "silhouetteIou": 0.8922296345015504,
+     "meanAngleDeg": 21.629380842160444,
+     "medianAngleDeg": 15.43155855724802,
+     "within20Deg": 0.6292649536647009,
+     "within30Deg": 0.7884372367312553
+    }
+   ],
+   "front": {
+    "meanAngleDeg": 22.138005721211744,
+    "within20Deg": 0.6369204438629423,
+    "silhouetteIou": 0.9099399541986343
+   },
+   "sides": {
+    "meanAngleDeg": 18.532863731406483,
+    "within20Deg": 0.7122299907901123,
+    "silhouetteIou": 0.8939643500756584
+   },
+   "back": {
+    "meanAngleDeg": 18.460585500296723,
+    "within20Deg": 0.698264594922411,
+    "silhouetteIou": 0.9247631252879911
+   }
+  }
+ },
+ "monkey": {
+  "triposr": {
+   "icpFitness": 0.6571666666666667,
+   "views": [
+    {
+     "azimuthDeg": 0,
+     "elevationDeg": 10.0,
+     "silhouetteIou": 0.7221471506453567,
+     "meanAngleDeg": 29.811840342595474,
+     "medianAngleDeg": 24.44016002715815,
+     "within20Deg": 0.3858562395147761,
+     "within30Deg": 0.6104013421086592
+    },
+    {
+     "azimuthDeg": 45,
+     "elevationDeg": 10.0,
+     "silhouetteIou": 0.6613972926319615,
+     "meanAngleDeg": 29.141516460927026,
+     "medianAngleDeg": 23.99516703956325,
+     "within20Deg": 0.38076923076923075,
+     "within30Deg": 0.6300137362637362
+    },
+    {
+     "azimuthDeg": 90,
+     "elevationDeg": 10.0,
+     "silhouetteIou": 0.7511651131824234,
+     "meanAngleDeg": 36.70487759649658,
+     "medianAngleDeg": 29.371698205917507,
+     "within20Deg": 0.3123568948962257,
+     "within30Deg": 0.5139966024078588
+    },
+    {
+     "azimuthDeg": 135,
+     "elevationDeg": 10.0,
+     "silhouetteIou": 0.7075216035179219,
+     "meanAngleDeg": 34.79517809526599,
+     "medianAngleDeg": 26.76896620908126,
+     "within20Deg": 0.2642191226421912,
+     "within30Deg": 0.5994796559947966
+    },
+    {
+     "azimuthDeg": 180,
+     "elevationDeg": 10.0,
+     "silhouetteIou": 0.5835000222251856,
+     "meanAngleDeg": 26.035378196809148,
+     "medianAngleDeg": 25.088299682850533,
+     "within20Deg": 0.28490896625276146,
+     "within30Deg": 0.7157004646910947
+    },
+    {
+     "azimuthDeg": 225,
+     "elevationDeg": 10.0,
+     "silhouetteIou": 0.7110929686702725,
+     "meanAngleDeg": 34.79195994773076,
+     "medianAngleDeg": 26.639330046332937,
+     "within20Deg": 0.28530424799081516,
+     "within30Deg": 0.5972301951779564
+    },
+    {
+     "azimuthDeg": 270,
+     "elevationDeg": 10.0,
+     "silhouetteIou": 0.7534231200897867,
+     "meanAngleDeg": 36.57164073684168,
+     "medianAngleDeg": 28.85607178206487,
+     "within20Deg": 0.31282586027111575,
+     "within30Deg": 0.5245046923879041
+    },
+    {
+     "azimuthDeg": 315,
+     "elevationDeg": 10.0,
+     "silhouetteIou": 0.6582565684984345,
+     "meanAngleDeg": 28.870113961933512,
+     "medianAngleDeg": 23.721799709290167,
+     "within20Deg": 0.40190266096787536,
+     "within30Deg": 0.6370467392802978
+    },
+    {
+     "azimuthDeg": 0,
+     "elevationDeg": 40.0,
+     "silhouetteIou": 0.617217524980784,
+     "meanAngleDeg": 32.639768943665146,
+     "medianAngleDeg": 27.94043360041609,
+     "within20Deg": 0.34082716130300844,
+     "within30Deg": 0.5314937405780953
+    },
+    {
+     "azimuthDeg": 45,
+     "elevationDeg": 40.0,
+     "silhouetteIou": 0.6496531867556603,
+     "meanAngleDeg": 35.176990740777846,
+     "medianAngleDeg": 33.80822896312171,
+     "within20Deg": 0.25389470856835883,
+     "within30Deg": 0.4352672575879667
+    },
+    {
+     "azimuthDeg": 90,
+     "elevationDeg": 40.0,
+     "silhouetteIou": 0.7135665992202537,
+     "meanAngleDeg": 29.09257683620555,
+     "medianAngleDeg": 24.959582197616044,
+     "within20Deg": 0.3105332318970883,
+     "within30Deg": 0.643198008161007
+    },
+    {
+     "azimuthDeg": 135,
+     "elevationDeg": 40.0,
+     "silhouetteIou": 0.7276673741076597,
+     "meanAngleDeg": 21.897651721776167,
+     "medianAngleDeg": 15.900628647783025,
+     "within20Deg": 0.6488134694418667,
+     "within30Deg": 0.814066021476866
+    },
+    {
+     "azimuthDeg": 180,
+     "elevationDeg": 40.0,
+     "silhouetteIou": 0.6594199670334566,
+     "meanAngleDeg": 19.21732715205161,
+     "medianAngleDeg": 14.22385170637995,
+     "within20Deg": 0.6915957303067153,
+     "within30Deg": 0.8679908120524253
+    },
+    {
+     "azimuthDeg": 225,
+     "elevationDeg": 40.0,
+     "silhouetteIou": 0.7205910482019893,
+     "meanAngleDeg": 22.87521883796086,
+     "medianAngleDeg": 15.810338550230805,
+     "within20Deg": 0.6377994558364855,
+     "within30Deg": 0.8090118786913532
+    },
+    {
+     "azimuthDeg": 270,
+     "elevationDeg": 40.0,
+     "silhouetteIou": 0.711876178192281,
+     "meanAngleDeg": 30.755860228496548,
+     "medianAngleDeg": 26.09692148882977,
+     "within20Deg": 0.29602787456445995,
+     "within30Deg": 0.6190940766550522
+    },
+    {
+     "azimuthDeg": 315,
+     "elevationDeg": 40.0,
+     "silhouetteIou": 0.6366336633663366,
+     "meanAngleDeg": 34.90188201715589,
+     "medianAngleDeg": 33.508417266505354,
+     "within20Deg": 0.27094462100209615,
+     "within30Deg": 0.44715667049834334
+    }
+   ],
+   "front": {
+    "meanAngleDeg": 31.75701874450915,
+    "within20Deg": 0.339032437020891,
+    "silhouetteIou": 0.6575508978130888
+   },
+   "sides": {
+    "meanAngleDeg": 30.935620500096768,
+    "within20Deg": 0.383485019692531,
+    "silhouetteIou": 0.7246130006478235
+   },
+   "back": {
+    "meanAngleDeg": 22.62635267443038,
+    "within20Deg": 0.4882523482797384,
+    "silhouetteIou": 0.6214599946293211
+   }
+  },
+  "prior": {
+   "icpFitness": 0.9878,
+   "views": [
+    {
+     "azimuthDeg": 0,
+     "elevationDeg": 10.0,
+     "silhouetteIou": 0.9134068118167856,
+     "meanAngleDeg": 17.368775008870756,
+     "medianAngleDeg": 9.995647127650036,
+     "within20Deg": 0.7115375105088769,
+     "within30Deg": 0.821027644527966
+    },
+    {
+     "azimuthDeg": 45,
+     "elevationDeg": 10.0,
+     "silhouetteIou": 0.9236179998196411,
+     "meanAngleDeg": 15.99071341163405,
+     "medianAngleDeg": 9.186772171261763,
+     "within20Deg": 0.7370630736184339,
+     "within30Deg": 0.846514352665495
+    },
+    {
+     "azimuthDeg": 90,
+     "elevationDeg": 10.0,
+     "silhouetteIou": 0.9558477349715795,
+     "meanAngleDeg": 11.16282125014848,
+     "medianAngleDeg": 6.375765823000552,
+     "within20Deg": 0.8695338779432965,
+     "within30Deg": 0.9163262854396924
+    },
+    {
+     "azimuthDeg": 135,
+     "elevationDeg": 10.0,
+     "silhouetteIou": 0.930748486236198,
+     "meanAngleDeg": 8.573485792831777,
+     "medianAngleDeg": 3.154409537674813,
+     "within20Deg": 0.9101246446534004,
+     "within30Deg": 0.939481740651651
+    },
+    {
+     "azimuthDeg": 180,
+     "elevationDeg": 10.0,
+     "silhouetteIou": 0.9001776988005331,
+     "meanAngleDeg": 5.627360564503877,
+     "medianAngleDeg": 2.7787593621930564,
+     "within20Deg": 0.9484281695701525,
+     "within30Deg": 0.9750777278783991
+    },
+    {
+     "azimuthDeg": 225,
+     "elevationDeg": 10.0,
+     "silhouetteIou": 0.9306870229007633,
+     "meanAngleDeg": 8.482727623270362,
+     "medianAngleDeg": 3.165545525210325,
+     "within20Deg": 0.9113626421697287,
+     "within30Deg": 0.9399606299212598
+    },
+    {
+     "azimuthDeg": 270,
+     "elevationDeg": 10.0,
+     "silhouetteIou": 0.9557979334098737,
+     "meanAngleDeg": 11.121797314491786,
+     "medianAngleDeg": 6.337816375107437,
+     "within20Deg": 0.8701501501501502,
+     "within30Deg": 0.9161561561561562
+    },
+    {
+     "azimuthDeg": 315,
+     "elevationDeg": 10.0,
+     "silhouetteIou": 0.9244755244755245,
+     "meanAngleDeg": 15.919502028482343,
+     "medianAngleDeg": 9.185791695241802,
+     "within20Deg": 0.7377385193499585,
+     "within30Deg": 0.8463715777658484
+    },
+    {
+     "azimuthDeg": 0,
+     "elevationDeg": 40.0,
+     "silhouetteIou": 0.9226284464958096,
+     "meanAngleDeg": 15.456536565353234,
+     "medianAngleDeg": 7.463983541074816,
+     "within20Deg": 0.7289362822538178,
+     "within30Deg": 0.8286817623310514
+    },
+    {
+     "azimuthDeg": 45,
+     "elevationDeg": 40.0,
+     "silhouetteIou": 0.9319353429445173,
+     "meanAngleDeg": 15.159629106538025,
+     "medianAngleDeg": 7.42481305547178,
+     "within20Deg": 0.7307331708231765,
+     "within30Deg": 0.8420682542658916
+    },
+    {
+     "azimuthDeg": 90,
+     "elevationDeg": 40.0,
+     "silhouetteIou": 0.9463620811109993,
+     "meanAngleDeg": 11.091372745204492,
+     "medianAngleDeg": 5.245676502194527,
+     "within20Deg": 0.8387388345384943,
+     "within30Deg": 0.9055720969800085
+    },
+    {
+     "azimuthDeg": 135,
+     "elevationDeg": 40.0,
+     "silhouetteIou": 0.9224088291746642,
+     "meanAngleDeg": 7.311530181653604,
+     "medianAngleDeg": 3.260455700645819,
+     "within20Deg": 0.9225927274618946,
+     "within30Deg": 0.9644176247203871
+    },
+    {
+     "azimuthDeg": 180,
+     "elevationDeg": 40.0,
+     "silhouetteIou": 0.9088194661081154,
+     "meanAngleDeg": 6.32792081229124,
+     "medianAngleDeg": 2.875050043012412,
+     "within20Deg": 0.9344873240817928,
+     "within30Deg": 0.9680282449860246
+    },
+    {
+     "azimuthDeg": 225,
+     "elevationDeg": 40.0,
+     "silhouetteIou": 0.9219109746738297,
+     "meanAngleDeg": 7.265571871448982,
+     "medianAngleDeg": 3.240629487317419,
+     "within20Deg": 0.9225286160249739,
+     "within30Deg": 0.9646201873048907
+    },
+    {
+     "azimuthDeg": 270,
+     "elevationDeg": 40.0,
+     "silhouetteIou": 0.9464600211342021,
+     "meanAngleDeg": 11.04041975361416,
+     "medianAngleDeg": 5.260718527556552,
+     "within20Deg": 0.8382689138178532,
+     "within30Deg": 0.9078100909139242
+    },
+    {
+     "azimuthDeg": 315,
+     "elevationDeg": 40.0,
+     "silhouetteIou": 0.9326574312808635,
+     "meanAngleDeg": 15.17743514343707,
+     "medianAngleDeg": 7.3833686303930515,
+     "within20Deg": 0.7308124824290132,
+     "within30Deg": 0.8405960078718021
+    }
+   ],
+   "front": {
+    "meanAngleDeg": 15.845431877385911,
+    "within20Deg": 0.7294701731638794,
+    "silhouetteIou": 0.9247869261388569
+   },
+   "sides": {
+    "meanAngleDeg": 9.506215816582955,
+    "within20Deg": 0.885412550844974,
+    "silhouetteIou": 0.9387778854515136
+   },
+   "back": {
+    "meanAngleDeg": 5.977640688397559,
+    "within20Deg": 0.9414577468259726,
+    "silhouetteIou": 0.9044985824543242
+   }
+  },
+  "final": {
+   "icpFitness": 0.9878,
+   "views": [
+    {
+     "azimuthDeg": 0,
+     "elevationDeg": 10.0,
+     "silhouetteIou": 0.9134068118167856,
+     "meanAngleDeg": 17.368641557657803,
+     "medianAngleDeg": 9.995393796614053,
+     "within20Deg": 0.7114880569704762,
+     "within30Deg": 0.821027644527966
+    },
+    {
+     "azimuthDeg": 45,
+     "elevationDeg": 10.0,
+     "silhouetteIou": 0.9236179998196411,
+     "meanAngleDeg": 15.990726370062397,
+     "medianAngleDeg": 9.186400327289824,
+     "within20Deg": 0.7371607107986722,
+     "within30Deg": 0.8465631712556141
+    },
+    {
+     "azimuthDeg": 90,
+     "elevationDeg": 10.0,
+     "silhouetteIou": 0.9558477349715795,
+     "meanAngleDeg": 11.162925318495155,
+     "medianAngleDeg": 6.375759093804497,
+     "within20Deg": 0.8695338779432965,
+     "within30Deg": 0.9163262854396924
+    },
+    {
+     "azimuthDeg": 135,
+     "elevationDeg": 10.0,
+     "silhouetteIou": 0.930748486236198,
+     "meanAngleDeg": 8.573326302975046,
+     "medianAngleDeg": 3.154554717472778,
+     "within20Deg": 0.9101246446534004,
+     "within30Deg": 0.939481740651651
+    },
+    {
+     "azimuthDeg": 180,
+     "elevationDeg": 10.0,
+     "silhouetteIou": 0.9001776988005331,
+     "meanAngleDeg": 5.627429235499431,
+     "medianAngleDeg": 2.778933982400115,
+     "within20Deg": 0.9484281695701525,
+     "within30Deg": 0.9750777278783991
+    },
+    {
+     "azimuthDeg": 225,
+     "elevationDeg": 10.0,
+     "silhouetteIou": 0.9306870229007633,
+     "meanAngleDeg": 8.483015190370264,
+     "medianAngleDeg": 3.165011653853158,
+     "within20Deg": 0.9113626421697287,
+     "within30Deg": 0.9399606299212598
+    },
+    {
+     "azimuthDeg": 270,
+     "elevationDeg": 10.0,
+     "silhouetteIou": 0.9557979334098737,
+     "meanAngleDeg": 11.121371005269015,
+     "medianAngleDeg": 6.336782445691547,
+     "within20Deg": 0.8701501501501502,
+     "within30Deg": 0.9162162162162162
+    },
+    {
+     "azimuthDeg": 315,
+     "elevationDeg": 10.0,
+     "silhouetteIou": 0.9244755244755245,
+     "meanAngleDeg": 15.91946361345303,
+     "medianAngleDeg": 9.184227794627875,
+     "within20Deg": 0.7377385193499585,
+     "within30Deg": 0.8463715777658484
+    },
+    {
+     "azimuthDeg": 0,
+     "elevationDeg": 40.0,
+     "silhouetteIou": 0.9226284464958096,
+     "meanAngleDeg": 15.456538977222957,
+     "medianAngleDeg": 7.4648864428177575,
+     "within20Deg": 0.7289362822538178,
+     "within30Deg": 0.8286817623310514
+    },
+    {
+     "azimuthDeg": 45,
+     "elevationDeg": 40.0,
+     "silhouetteIou": 0.9319353429445173,
+     "meanAngleDeg": 15.159581000981458,
+     "medianAngleDeg": 7.424839487508891,
+     "within20Deg": 0.7307331708231765,
+     "within30Deg": 0.8420682542658916
+    },
+    {
+     "azimuthDeg": 90,
+     "elevationDeg": 40.0,
+     "silhouetteIou": 0.9463620811109993,
+     "meanAngleDeg": 11.091453490319397,
+     "medianAngleDeg": 5.245792982699725,
+     "within20Deg": 0.8387388345384943,
+     "within30Deg": 0.9055720969800085
+    },
+    {
+     "azimuthDeg": 135,
+     "elevationDeg": 40.0,
+     "silhouetteIou": 0.9224568138195778,
+     "meanAngleDeg": 7.316705233015484,
+     "medianAngleDeg": 3.2606644616290614,
+     "within20Deg": 0.9225967540574282,
+     "within30Deg": 0.9643674573449854
+    },
+    {
+     "azimuthDeg": 180,
+     "elevationDeg": 40.0,
+     "silhouetteIou": 0.9088194661081154,
+     "meanAngleDeg": 6.327989084711445,
+     "medianAngleDeg": 2.8749483095435964,
+     "within20Deg": 0.9344382876477223,
+     "within30Deg": 0.9680282449860246
+    },
+    {
+     "azimuthDeg": 225,
+     "elevationDeg": 40.0,
+     "silhouetteIou": 0.9219109746738297,
+     "meanAngleDeg": 7.265822591151595,
+     "medianAngleDeg": 3.2407663395733683,
+     "within20Deg": 0.9225286160249739,
+     "within30Deg": 0.9646201873048907
+    },
+    {
+     "azimuthDeg": 270,
+     "elevationDeg": 40.0,
+     "silhouetteIou": 0.9464600211342021,
+     "meanAngleDeg": 11.040595294308687,
+     "medianAngleDeg": 5.260565290690274,
+     "within20Deg": 0.8382689138178532,
+     "within30Deg": 0.9077569248763889
+    },
+    {
+     "azimuthDeg": 315,
+     "elevationDeg": 40.0,
+     "silhouetteIou": 0.9326574312808635,
+     "meanAngleDeg": 15.177600648970714,
+     "medianAngleDeg": 7.383213344009859,
+     "within20Deg": 0.7307656264642489,
+     "within30Deg": 0.8405491519070377
+    }
+   ],
+   "front": {
+    "meanAngleDeg": 15.845425361391394,
+    "within20Deg": 0.7294703944433917,
+    "silhouetteIou": 0.9247869261388569
+   },
+   "sides": {
+    "meanAngleDeg": 9.506901803238081,
+    "within20Deg": 0.8854130541694156,
+    "silhouetteIou": 0.9387838835321279
+   },
+   "back": {
+    "meanAngleDeg": 5.977709160105437,
+    "within20Deg": 0.9414332286089374,
+    "silhouetteIou": 0.9044985824543242
+   }
+  }
+ }
+}

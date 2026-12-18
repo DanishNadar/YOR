@@ -193,17 +193,33 @@ def fitTone(model: np.ndarray, photo: np.ndarray, confident: np.ndarray) -> tupl
     return gain, offset
 
 
+# Photo glasses split for texturing: the photo with its frame painted out, each pixel's nearest frame colour, and the mesh's frame vertices
+@dataclass
+class FrameSplit:
+    removed: np.ndarray
+    frameColour: np.ndarray
+    frameVertices: np.ndarray
+
+
 # Photo where the capture camera saw the surface; synthesised views (if any) and then the tone-matched model colours elsewhere
-def shadeTexels(texels: TexelSet, vertexColors: np.ndarray, provenance: np.ndarray | None, camera: PhotoCamera, views: list[SynthesizedView] = ()) -> BakedTexture:
+def shadeTexels(texels: TexelSet, vertexColors: np.ndarray, provenance: np.ndarray | None, camera: PhotoCamera, views: list[SynthesizedView] = (), facing: tuple[float, float] = (0.1, 0.45), frames: FrameSplit | None = None) -> BakedTexture:
     fallback = np.einsum("nk,nkd->nd", texels.weights, vertexColors[texels.corners].astype(np.float64))
     seen = np.ones(len(texels.points)) if provenance is None else np.einsum("nk,nk->n", texels.weights, (provenance[texels.corners] == int(Provenance.MONOCULAR_ESTIMATED)).astype(np.float64))
     x, y, _ = camera.project(texels.points)
     inside = np.isfinite(x) & np.isfinite(y)
     x, y = np.where(inside, x, -1), np.where(inside, y, -1)
     softMask = cv2.GaussianBlur(cv2.erode(camera.mask.astype(np.float32), np.ones((5, 5), np.uint8)), (0, 0), 2)
-    photo = sampleImage(camera.image.astype(np.float32), x, y).reshape(-1, 3)
-    weight = facingWeight(texels, camera.position) * smoothstep(seen, 0.5, 1.0) * sampleImage(softMask, x, y).reshape(-1) * inside
-    gain, offset = fitTone(fallback, photo, weight > 0.8)
+    weight = facingWeight(texels, camera.position, *facing) * smoothstep(seen, 0.5, 1.0) * sampleImage(softMask, x, y).reshape(-1) * inside
+    toneSamples = weight > 0.8
+    if frames is None:
+        photo = sampleImage(camera.image.astype(np.float32), x, y).reshape(-1, 3)
+    else:
+        # Frame geometry takes the photo's frame colour wherever it faces; everything else sees the photo with the frame painted out
+        onFrame = np.einsum("nk,nk->n", texels.weights, frames.frameVertices[texels.corners].astype(np.float64)) > 0.5
+        photo = np.where(onFrame[:, None], sampleImage(frames.frameColour.astype(np.float32), x, y).reshape(-1, 3), sampleImage(frames.removed.astype(np.float32), x, y).reshape(-1, 3))
+        weight = np.where(onFrame & inside, 1.0, weight)
+        toneSamples &= ~onFrame
+    gain, offset = fitTone(fallback, photo, toneSamples)
     toned = np.clip(fallback * gain + offset, 0, 255)
 
     # Synthesised views share the unseen remainder in proportion to how squarely and visibly they see each texel
@@ -226,6 +242,110 @@ def shadeTexels(texels: TexelSet, vertexColors: np.ndarray, provenance: np.ndarr
     covered[texels.rows, texels.columns] = True
     image = dilateGutter(image, covered)
     return BakedTexture(texels.vertexMap, texels.faces, texels.uvs, np.clip(image, 0, 255).astype(np.uint8), float((weight > 0.5).mean()), gain.tolist(), offset.tolist())
+
+
+def harmonicFill(laplacian, values: np.ndarray, anchors: np.ndarray) -> np.ndarray:
+    from scipy.sparse import identity
+    from scipy.sparse.linalg import cg
+
+    free, fixed = np.nonzero(~anchors)[0], np.nonzero(anchors)[0]
+    system = laplacian[free][:, free].tocsr() + identity(len(free)) * 1e-6
+    coupling = laplacian[free][:, fixed].tocsr()
+    result = values.astype(np.float64).copy()
+    for channel in range(values.shape[1]):
+        solution, _ = cg(system, -coupling @ values[fixed, channel], x0=np.full(len(free), values[fixed, channel].mean()), maxiter=1000, rtol=1e-5)
+        result[free, channel] = solution
+    return result
+
+
+# Face-parsing classes grouped for colour fill: hair, skin, clothing; eyes, brows, lips, mouth and glasses name a region but lend no colour
+fillGroups = {"hair": [13, 14], "skin": [1, 2, 8, 9, 16, 17], "cloth": [18]}
+regionOnly = [3, 4, 5, 6, 7, 10, 11, 12, 15]
+
+
+# Vertex colours for surface the photo did not see: the photo's colours where it saw the surface squarely, carried across
+# the mesh by harmonic interpolation (a Laplace solve with those vertices fixed). With face-parsing classes, each unseen vertex
+# first takes the class that reaches it (hair, skin or clothing, interpolated the same way) and then that class's colours only,
+# so skin does not wash over the back of a head. Photo-derived but invented: the caller labels it as interpolated.
+def diffusePhotoColours(positions: np.ndarray, faces: np.ndarray, provenance: np.ndarray | None, camera: PhotoCamera, frames: FrameSplit | None = None,
+                        classes: np.ndarray | None = None, priorColours: np.ndarray | None = None, anchorFacing: float = 0.5) -> tuple[np.ndarray, dict]:
+    import scipy.sparse as sparse
+
+    triangles = positions[faces]
+    faceNormals = np.cross(triangles[:, 1] - triangles[:, 0], triangles[:, 2] - triangles[:, 0])
+    normals = np.zeros_like(positions)
+    for corner in range(3):
+        np.add.at(normals, faces[:, corner], faceNormals)
+    normals /= np.maximum(np.linalg.norm(normals, axis=1, keepdims=True), 1e-12)
+    toCamera = camera.position - positions
+    toCamera /= np.linalg.norm(toCamera, axis=1, keepdims=True)
+    facing = (normals * toCamera).sum(1)
+    x, y, _ = camera.project(positions)
+    inside = np.isfinite(x) & np.isfinite(y)
+    x, y = np.where(inside, x, -1), np.where(inside, y, -1)
+    image = camera.image if frames is None else frames.removed
+    photo = sampleImage(image.astype(np.float32), x, y).reshape(-1, 3).astype(np.float64)
+    interior = sampleImage(cv2.erode(camera.mask.astype(np.uint8), np.ones((9, 9), np.uint8)).astype(np.float32), x, y).reshape(-1) > 0.99
+    seen = np.ones(len(positions), bool) if provenance is None else provenance == int(Provenance.MONOCULAR_ESTIMATED)
+    observed = seen & interior & inside
+    if frames is not None:
+        observed &= ~frames.frameVertices
+    anchors = observed & (facing > anchorFacing)
+    if anchors.sum() < 10 or anchors.all():
+        return photo, {"applied": False, "anchors": int(anchors.sum())}
+    edges = np.concatenate([faces[:, [0, 1]], faces[:, [1, 2]], faces[:, [2, 0]]])
+    count = len(positions)
+    adjacency = sparse.coo_matrix((np.ones(len(edges)), (edges[:, 0], edges[:, 1])), shape=(count, count)).tocsr()
+    adjacency = ((adjacency + adjacency.T) > 0).astype(np.float64)
+    laplacian = (sparse.diags(np.asarray(adjacency.sum(1)).ravel()) - adjacency).tocsr()
+    info = {"applied": True, "anchors": int(anchors.sum()), "semantic": classes is not None}
+    if classes is None:
+        return np.clip(np.where(anchors[:, None], photo, harmonicFill(laplacian, photo, anchors)), 0, 255), info
+
+    height, width = classes.shape
+    vertexClass = classes[np.clip(np.round(y - 0.5).astype(int), 0, height - 1), np.clip(np.round(x - 0.5).astype(int), 0, width - 1)]
+    group = np.full(count, -1)
+    for index, ids in enumerate(fillGroups.values()):
+        group[np.isin(vertexClass, ids)] = index
+    group[np.isin(vertexClass, regionOnly)] = list(fillGroups).index("skin")
+    # Outside the face crop the photo still shows the body: count it as clothing
+    group[vertexClass < 0] = list(fillGroups).index("cloth")
+    # Classes hold even at grazing angles (hair along a head's outline), so every observed vertex labels; colours need square views
+    labelAnchors = observed & (vertexClass != 0)
+    oneHot = np.eye(len(fillGroups))[np.maximum(group, 0)] * (group >= 0)[:, None]
+    if priorColours is None:
+        votes = np.where(labelAnchors[:, None], oneHot, harmonicFill(laplacian, oneHot, labelAnchors))
+    else:
+        # The generator's own colours know the back of a head is hair; its blotches go: each unseen vertex takes the class whose
+        # photo colour its generated colour is nearest, then the class map is smoothed over the surface with observed classes held
+        means = np.stack([np.median(photo[labelAnchors & (group == index)], axis=0) if (labelAnchors & (group == index)).sum() >= 10 else np.full(3, np.inf) for index in range(len(fillGroups))])
+        gain, offset = fitTone(priorColours.astype(np.float64), photo, anchors)
+        toned = priorColours * gain + offset
+        distance = ((toned[:, None, :] - np.where(np.isfinite(means), means, 1e6)[None]) ** 2).sum(-1)
+        # Dark hair and a dark suit look alike: no clothing above the highest clothing the photo saw
+        up = camera.up / np.linalg.norm(camera.up)
+        clothAnchors = labelAnchors & (group == list(fillGroups).index("cloth"))
+        if clothAnchors.any():
+            distance[positions @ up > np.percentile(positions[clothAnchors] @ up, 99), list(fillGroups).index("cloth")] = np.inf
+        guess = np.eye(len(fillGroups))[np.argmin(distance, axis=1)]
+        votes = np.where(labelAnchors[:, None], oneHot, guess)
+        walk = sparse.diags(1 / np.maximum(np.asarray(adjacency.sum(1)).ravel(), 1)) @ adjacency
+        for _ in range(60):
+            votes = np.where(labelAnchors[:, None], oneHot, 0.5 * votes + 0.5 * (walk @ votes))
+    colours = photo.copy()
+    # Class fields blend by their smoothed votes, so borders between hair, skin and clothing are soft rather than cut
+    reached = votes.argmax(1)
+    weights = votes / np.maximum(votes.sum(1, keepdims=True), 1e-9)
+    blended = np.zeros_like(photo)
+    info["groups"] = {}
+    for index, name in enumerate(fillGroups):
+        groupAnchors = anchors & (group == index) & ~np.isin(vertexClass, regionOnly)
+        info["groups"][name] = {"anchors": int(groupAnchors.sum()), "filled": int(((reached == index) & ~anchors).sum())}
+        if groupAnchors.sum() < 10:
+            groupAnchors = anchors
+        blended += weights[:, index:index + 1] * harmonicFill(laplacian, photo, groupAnchors)
+    colours[~anchors] = blended[~anchors]
+    return np.clip(colours, 0, 255), info
 
 
 def bakeTexture(positions: np.ndarray, faces: np.ndarray, vertexColors: np.ndarray, provenance: np.ndarray | None, camera: PhotoCamera, size: int = 2048) -> BakedTexture:

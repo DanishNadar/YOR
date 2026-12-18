@@ -29,6 +29,8 @@ Every adapter provides `load`, `preprocess`, `infer`, `postprocess`, `run`, `cap
 | Model | Adapter | Provenance written | Notes |
 |---|---|---|---|
 | TripoSR | `adapters/triposr.py` | MONOCULAR_ESTIMATED for faces visible from the input view, GENERATIVE otherwise | Uses PyMCubes in place of the `torchmcubes` CUDA extension, and remaps ViT state-dict keys for current `transformers`. Matting is pinned to `u2net`. |
+| TripoSG | `adapters/triposg.py` | GENERATIVE; vertices the input camera sees become MONOCULAR_ESTIMATED after registration | 1.5B rectified-flow DiT; full 360-degree shape. CPU float32: `diso` is stubbed, sampling stops at the latents and YOR decodes them coarse-to-fine with skimage marching cubes. Not cached between jobs (8 GB). Registered to TripoSR's frame, the photo's silhouette and the face landmarks. A prior whose silhouette IoU stays below 0.9 is rejected and TripoSR's shape is kept. |
+| Face parsing (SegFormer-B5, CelebAMask-HQ) | `adapters/faceParsing.py` | n/a (texturing only) | Eyeglasses, hair, skin and clothing classes on a crop around the MediaPipe landmarks. Local only; no identity. Non-commercial weights. |
 | MoGe-2 (ViT-S/L) | `adapters/moge.py` | MONOCULAR_ESTIMATED | Predicted metric scale is labelled *estimated, not calibrated*. |
 | MediaPipe Face Landmarker | `adapters/mediapipeFace.py` | n/a (semantic prior) | 478 landmarks. z is relative, not metric. Used for masks and expression change, never for identity. |
 | COLMAP (pycolmap) | `adapters/classical.py:ColmapAdapter` | TRIANGULATED (sparse) | CPU SIFT and incremental mapping. |

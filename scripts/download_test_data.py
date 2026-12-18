@@ -32,6 +32,13 @@ def sceauxCastle() -> None:
     download("https://raw.githubusercontent.com/openMVG/ImageDataset_SceauxCastle/master/Readme.txt", datasetsRoot / "SceauxCastle" / "Readme.txt")
 
 
+def headScan() -> None:
+    # "Infinite, 3D Head Scan" by Lee Perry-Smith, CC-BY 3.0 (ir-ltd.net), as shipped in the three.js examples
+    base = "https://raw.githubusercontent.com/mrdoob/three.js/dev/examples/models/gltf/LeePerrySmith/"
+    for name in ("LeePerrySmith.glb", "Map-COL.jpg", "LeePerrySmith_License.txt"):
+        download(base + name, datasetsRoot / "LeePerrySmith" / name)
+
+
 def synthetic() -> None:
     renderer = str(repoRoot / "scripts" / "render_synthetic_video.py")
     if not (repoRoot / "data" / "synthetic" / "orbit" / "orbit.mp4").exists():
@@ -42,9 +49,11 @@ def synthetic() -> None:
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
-    parser.add_argument("--only", choices=["sceaux", "synthetic"], default=None)
+    parser.add_argument("--only", choices=["sceaux", "head", "synthetic"], default=None)
     args = parser.parse_args()
     if args.only in (None, "sceaux"):
         sceauxCastle()
+    if args.only in (None, "head"):
+        headScan()
     if args.only in (None, "synthetic"):
         synthetic()

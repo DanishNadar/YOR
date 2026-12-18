@@ -389,7 +389,7 @@ def figureOcclusion(sceneDir: Path, referenceDir: Path, outputDir: Path, depthSc
     imagePath = next((sceneDir / "observations" / "original").glob("*.jpg"))
     frame = min(json.loads((referenceDir / "cameras.json").read_text())["frames"], key=lambda f: abs(f["timestampMs"] - timestampOf(imagePath.name)))
     # Hidden-surface truth: the synthetic ground's top face is the plane y = -0.5 inside |x|, |z| <= 2
-    from yor.reconstruction.pointmap import backgroundDepth, occluderMask
+    from yor.reconstruction.pointmap import backgroundDepth, occluderMask, selectHiddenDepth
 
     data = np.load(sceneDir / "depth" / "depth.npz")
     depth, mask = data["depth"], data["mask"]
@@ -406,6 +406,8 @@ def figureOcclusion(sceneDir: Path, referenceDir: Path, outputDir: Path, depthSc
     floorDepth = np.where((along > 0) & (np.abs(hitPoint[..., 0]) <= 2) & (np.abs(hitPoint[..., 2]) <= 2), along, np.nan)
     background = backgroundDepth(np.where(mask, depth, np.nan))
     occluders = occluderMask(depth, mask, background, 0.04, 0.002)
+    valid = mask & np.isfinite(depth)
+    background, _, _ = selectHiddenDepth(depth, occluders, valid & ~(valid & (background > np.where(valid, depth, np.inf) * 1.04)), background)
     scored = occluders & np.isfinite(floorDepth)
     hiddenError = np.where(scored, np.abs(depthScale * background - floorDepth) / floorDepth, np.nan)
     visibleFloor = mask & ~occluders & np.isfinite(floorDepth) & (np.abs(depthScale * depth - floorDepth) / floorDepth < 0.5)

@@ -7,6 +7,8 @@ YOR's own code is Apache-2.0 (`pyproject.toml`). Pretrained models and external 
 | Component | Used for | Code license | Weights license | Commercial use | Enabled by default |
 |---|---|---|---|---|---|
 | TripoSR (VAST-AI-Research/TripoSR @107cefd, stabilityai/TripoSR @5b52193) | Mode A, one-shot object | MIT | MIT | yes | yes |
+| TripoSG (VAST-AI-Research/TripoSG @fc5c409, VAST-AI/TripoSG @2c1c516) | 360-degree shape prior for high-fidelity single-view | MIT | MIT | yes | yes, in the high-fidelity and research profiles when installed |
+| Face parsing (jonathandinu/face-parsing @a99b265, SegFormer-B5 on CelebAMask-HQ) | Eyeglasses frame and hair/skin/clothing classes for single-view texturing | SegFormer license | non-commercial research and education (CelebAMask-HQ terms) | **no** | no; needs `YOR_ALLOW_NONCOMMERCIAL=1` (texturing falls back to class-free fill) |
 | MoGe / MoGe-2 (microsoft/MoGe @74fbce0; Ruicheng/moge-2-vits-normal, moge-2-vitl-normal) | Mode B scene; scale prior in mode A; dynamic mode | MIT | MIT | yes | yes |
 | facebook/dino-vitb16 (loaded by TripoSR) | TripoSR image encoder | Apache-2.0 | Apache-2.0 | yes | yes |
 | MediaPipe Face Landmarker (`face_landmarker.task`) | Mode E landmarks and masks | Apache-2.0 | Apache-2.0 | yes | yes |
@@ -35,7 +37,8 @@ YOR's own code is Apache-2.0 (`pyproject.toml`). Pretrained models and external 
 | manifold3d | Apache-2.0 |
 | PyMCubes | BSD-3-Clause |
 | pupil-apriltags | BSD-2-Clause (AprilTag 3: BSD-2-Clause) |
-| transformers, huggingface_hub | Apache-2.0 |
+| transformers, huggingface_hub, diffusers, peft | Apache-2.0 |
+| jaxtyping, typeguard | MIT |
 | FastAPI, Starlette, Pydantic | MIT |
 | SQLAlchemy, Alembic | MIT |
 | Celery | BSD-3-Clause |
@@ -68,4 +71,5 @@ YOR's own code is Apache-2.0 (`pyproject.toml`). Pretrained models and external 
 | Dataset | Source | Terms |
 |---|---|---|
 | SceauxCastle (11 images) | github.com/openMVG/ImageDataset_SceauxCastle | © 2012 Pierre Moulon; downloaded by `scripts/download_test_data.py` for local testing; not redistributed |
+| "Infinite, 3D Head Scan" by Lee Perry-Smith (three.js examples copy) | github.com/mrdoob/three.js, `examples/models/gltf/LeePerrySmith` | CC-BY 3.0 (Infinite-Realities, ir-ltd.net); downloaded by `scripts/download_test_data.py`; used as single-view ground truth; not redistributed |
 | Synthetic orbit / dynamic videos | Rendered locally by `scripts/render_synthetic_video.py` | generated; no third-party content |

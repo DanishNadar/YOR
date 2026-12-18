@@ -144,6 +144,22 @@ class TripoSgAdapter:
         bundle = GeometryBundle(np.asarray(mesh.vertices), np.asarray(mesh.faces), units=Units.ARBITRARY, coordinateFrame="triposg-object", modelRegistry=[f"triposg@{self.spec.weightsRevision}"])
         return bundle, {"decodeSeconds": time.perf_counter() - started, "decoderQueries": queried, "gridResolution": int(field.shape[0] - 1)}
 
+    # A cheap check of a sampled shape on a coarse grid: a healthy object is one solid piece; failed samples are thin shells in many fragments
+    def fieldHealth(self, latents: np.ndarray, size: int = 33, bound: float = 1.005) -> dict:
+        import torch
+        from scipy import ndimage
+
+        z = torch.from_numpy(latents).to(self.device, torch.float32)
+        axis = torch.linspace(-bound, bound, size)
+        grid = torch.stack(torch.meshgrid(axis, axis, axis, indexing="ij"), dim=-1).reshape(1, -1, 3)
+        with torch.no_grad():
+            field = self.pipeline.vae.decode(z, sampled_points=grid).sample.reshape(size, size, size).float().numpy()
+        inside = field < 0
+        labels, count = ndimage.label(inside)
+        sizes = np.bincount(labels.ravel())[1:]
+        largestShare = float(sizes.max() / inside.sum()) if count else 0.0
+        return {"gridResolution": size - 1, "insideFraction": float(inside.mean()), "components": int(count), "largestShare": largestShare}
+
     def run(self, image: Image.Image, steps: int = 50, guidance: float = 7.0, seed: int = 0, octreeDepth: int = 8, progress=None) -> tuple[GeometryBundle, dict]:
         started = time.perf_counter()
         latents = self.generateLatents(image, steps, guidance, seed, progress)

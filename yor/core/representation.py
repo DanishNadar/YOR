@@ -49,6 +49,8 @@ attributeSchema: dict[str, tuple[Any, tuple[int, ...]]] = {
     "timestamp": (np.float64, ()),
     # Ray-distance ratio applied by single-view relief transfer (1 = untouched); lets the texture map find the undisplaced surface
     "reliefRatio": (np.float32, ()),
+    # 1 where a generated shape prior has its own eyeglasses frame (single-view texturing colours it from the photo's frame)
+    "glassesFrame": (np.uint8, ()),
 }
 
 
