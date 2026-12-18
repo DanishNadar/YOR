@@ -587,7 +587,7 @@ Planned experiments that would make these claims defensible are listed in [docs/
 
 ## 7. Deployment architecture
 
-The live deployment runs entirely on Vercel. The web app is at `https://yor-silk.vercel.app` and the API at `https://yor-api.vercel.app`. Reconstruction never runs inside the request-serving function. Each job gets a short-lived sandbox VM booted from a snapshot that already contains the models.
+The live deployment runs entirely on Vercel. The web app is at `https://yor-reconstruction.vercel.app` and the API at `https://yor-api.vercel.app`. Reconstruction never runs inside the request-serving function. Each job gets a short-lived sandbox VM booted from a snapshot that already contains the models.
 
 ```mermaid
 sequenceDiagram
@@ -666,6 +666,8 @@ cd packages/shared && npm install && cd ../../apps/web && npm install && npm run
 cd apps/mobile && npm install && npx expo start
 ```
 
+Run the server on your own computer and use it from the hosted site (no time limit, your GPU, data on your disk): [docs/local-server.md](docs/local-server.md).
+
 Full stack with Docker: `cp .env.example .env` (set the secrets), then `docker compose up --build`. Add `--profile gpu` for a CUDA worker.
 
 Tests:
@@ -685,7 +687,7 @@ Research CLI:
 | `yor markers --ids 0,1,2,3 --size-mm 30` | printable AprilTag board for metric scale |
 | `yor export-archive runs/<job> out.yor` | self-contained archive with checksums |
 
-Status of every component, with evidence: [IMPLEMENTATION_STATUS.md](IMPLEMENTATION_STATUS.md). Further documentation: [architecture](docs/architecture.md) · [mathematics](docs/mathematics.md) · [models](docs/models.md) · [API](docs/api.md) · [deployment](docs/deployment.md) · [mobile builds](docs/mobile-builds.md) · [research methodology](docs/research-methodology.md) · [troubleshooting](docs/troubleshooting.md).
+Status of every component, with evidence: [IMPLEMENTATION_STATUS.md](IMPLEMENTATION_STATUS.md). Further documentation: [architecture](docs/architecture.md) · [mathematics](docs/mathematics.md) · [models](docs/models.md) · [API](docs/api.md) · [deployment](docs/deployment.md) · [local server](docs/local-server.md) · [mobile builds](docs/mobile-builds.md) · [research methodology](docs/research-methodology.md) · [troubleshooting](docs/troubleshooting.md).
 
 **Privacy.**
 

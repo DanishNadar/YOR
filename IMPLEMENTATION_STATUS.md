@@ -72,7 +72,7 @@ The verification machine is Windows 11 on ARM64 (Snapdragon X Elite, 12 cores, 3
 | Mobile app (Expo SDK 58, Expo Router) | IMPLEMENTED_UNVERIFIED | `tsc`, `expo-doctor` (20/20) and `expo export` for Android and iOS (Hermes bundle) pass. Not run on a device or emulator. |
 | Android APK | BLOCKED | No Java/Android SDK here. Use `eas build -p android --profile preview` (needs an Expo account). |
 | iOS build | BLOCKED | Needs macOS/Xcode or EAS with an Apple developer account. |
-| Vercel deployment of the web app | VERIFIED | https://yor-silk.vercel.app, built with `NEXT_PUBLIC_API_URL=https://yor-api.vercel.app` (checked in the served bundle); CORS preflight from that origin passes. Not driven in a browser against production. |
+| Vercel deployment of the web app | VERIFIED | https://yor-reconstruction.vercel.app (`yor-silk.vercel.app` 308-redirects there; checked 2026-12-18), built with `NEXT_PUBLIC_API_URL=https://yor-api.vercel.app` (checked in the served bundle); CORS preflight from that origin passes. Not driven in a browser against production. |
 | Production backend (Vercel Function + Sandbox worker) | VERIFIED (CPU) | https://yor-api.vercel.app. Live end-to-end on 2026-12-15, from the web origin: register, upload, plan, job in a Sandbox, artifacts, STL export (in a Sandbox), `.yor` archive, metrics, account delete. Single-view (TripoSR): completed in 82 s with 7 artifacts. Video (synthetic orbit, 6 s): completed in 41 s with 35 artifacts and 11 COLMAP-registered images (mean reprojection 0.33 px). Multi-image and face modes not run live. Hobby Sandbox CPU allowance limits volume. |
 
 ## Test run (2026-12-17)

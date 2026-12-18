@@ -51,7 +51,7 @@ The live deployment runs entirely on Vercel (Hobby):
 
 | Piece | Vercel project / resource | Root |
 |---|---|---|
-| Web app | `yor` (https://yor-silk.vercel.app) | `apps/web` |
+| Web app | `yor` (https://yor-reconstruction.vercel.app; `yor-silk.vercel.app` redirects there) | `apps/web` |
 | API (FastAPI, Python 3.12 Function) | `yor-api` (https://yor-api.vercel.app) | `services/api` |
 | Database | Neon Postgres (Marketplace) | |
 | Object storage | Neon S3-compatible store (`AWS_*` vars from the integration) | |
@@ -61,14 +61,14 @@ Pushing to `main` redeploys both projects. Nothing runs on your machine.
 
 ### Web project
 
-`apps/web/vercel.json` holds the framework, install and build commands. Dashboard settings that must stay as they are (both were wrong once and broke the build): Framework Preset **Next.js** and **Include files outside the root directory: on**. `NEXT_PUBLIC_API_URL=https://yor-api.vercel.app` is baked in at build time, so redeploy after changing it. Users can still override the URL on the login page or in Settings.
+`apps/web/vercel.json` holds the framework, install and build commands. Dashboard settings that must stay as they are (both were wrong once and broke the build): Framework Preset **Next.js** and **Include files outside the root directory: on**. `NEXT_PUBLIC_API_URL=https://yor-api.vercel.app` is baked in at build time, so redeploy after changing it. It is the **Hosted** server choice; users pick **My own server** on the sign-in page or in Settings to use a server they run (see [local-server.md](local-server.md)). Never point this variable at a laptop or tunnel: the site breaks as soon as that machine stops.
 
 ### API project
 
 `services/api` is a uv project (`pyproject.toml`, `uv.lock`, `.python-version`). `index.py` exposes `app.main:app`. Variables:
 
 - From the Neon integration: `DATABASE_URL`, `AWS_ENDPOINT_URL_S3`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_REGION`. Settings read these names directly, and `postgres://` URLs get the psycopg driver.
-- `YOR_JWTSECRET`, `YOR_CORSORIGINS=https://yor-silk.vercel.app`, `YOR_STORAGEBACKEND=s3`, `YOR_TASKBACKEND=sandbox`, `YOR_WORKROOT` (a path under `/tmp`, the only writable disk in a Function).
+- `YOR_JWTSECRET`, `YOR_CORSORIGINS=https://yor-reconstruction.vercel.app,https://yor-silk.vercel.app`, `YOR_STORAGEBACKEND=s3`, `YOR_TASKBACKEND=sandbox`, `YOR_WORKROOT` (a path under `/tmp`, the only writable disk in a Function).
 - `YOR_MAXUPLOADBYTES=471859200` (450 MiB). `complete` copies each upload to the Function's `/tmp` (500 MB) to hash it and probe it, so larger files are refused when the upload starts.
 - `YOR_SANDBOXSNAPSHOTID` and `YOR_WORKERCAPABILITIES`: both come from the snapshot build below.
 
@@ -102,9 +102,9 @@ The script installs apt libraries and ffmpeg, a Python 3.12 venv with CPU torch,
 - Workers are CPU-only, so GPU-only models are listed as blocked.
 - Functions: 300 s per request. That is enough for upload completion of files up to the cap above.
 
-### Serving the API from this machine (alternative)
+### Serving the API from your own computer (optional)
 
-`scripts/serve_public.ps1` runs the API on this machine behind a Cloudflare quick tunnel. It is only useful for local GPU models; the Vercel deployment does not need it. By default it leaves the live site on `https://yor-api.vercel.app`; enter the printed tunnel URL as the API server on the login page to use your machine. `-PointVercel` rebuilds the site against the tunnel instead, which breaks the site once the script stops; `-RestoreVercel` switches it back.
+`scripts/serve_local.ps1` runs the API on your machine, optionally behind a Cloudflare quick tunnel (`-Public`). It never changes the Vercel projects; users select it on the sign-in page. Setup, running and use are in [local-server.md](local-server.md).
 
 ## Security checklist
 

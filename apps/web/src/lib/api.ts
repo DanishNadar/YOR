@@ -3,7 +3,8 @@
 import { createYorClient, unwrap, type TokenStore } from "@yor/shared";
 
 // A production build without NEXT_PUBLIC_API_URL has no default: localhost would point at the visitor's own machine
-const buildApiUrl = process.env.NEXT_PUBLIC_API_URL || (process.env.NODE_ENV === "development" ? "http://localhost:8000" : "");
+export const hostedApiUrl = process.env.NEXT_PUBLIC_API_URL ?? "";
+const buildApiUrl = hostedApiUrl || (process.env.NODE_ENV === "development" ? "http://localhost:8000" : "");
 
 export const apiBaseUrl = (typeof window !== "undefined" && window.localStorage.getItem("yor.apiUrl")) || buildApiUrl;
 

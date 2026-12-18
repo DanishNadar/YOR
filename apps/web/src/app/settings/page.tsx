@@ -4,6 +4,7 @@ import { useMutation, useQuery } from "@tanstack/react-query";
 import { unwrap } from "@yor/shared";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import { ServerChoice } from "@/components/server-choice";
 import { PageHeader } from "@/components/shell";
 import { api, apiBaseUrl, saveApiUrl, tokenStore } from "@/lib/api";
 
@@ -69,10 +70,11 @@ export default function SettingsPage() {
           </div>
         </div>
         <div className="panel">
-          <div className="panel-header">API endpoint</div>
-          <div className="flex gap-2 p-3">
-            <input className="input mono" value={apiUrl} onChange={(e) => setApiUrl(e.target.value)} />
-            <button className="btn" onClick={saveServer}>Save</button>
+          <div className="panel-header">Server</div>
+          <div className="p-3">
+            <ServerChoice value={apiUrl} onChange={setApiUrl} />
+            <div className="muted mb-2 text-[12px]">Your account and projects live on the server you sign in to; switching servers signs you in there separately.</div>
+            <button className="btn" onClick={saveServer} disabled={!apiUrl.trim()}>Save</button>
           </div>
         </div>
       </div>

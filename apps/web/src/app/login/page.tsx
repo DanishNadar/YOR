@@ -2,6 +2,7 @@
 
 import { createYorClient, unwrap } from "@yor/shared";
 import { useEffect, useState, type FormEvent } from "react";
+import { ServerChoice } from "@/components/server-choice";
 import { apiBaseUrl, normalizeApiUrl, saveApiUrl, tokenStore } from "@/lib/api";
 
 export default function LoginPage() {
@@ -40,8 +41,7 @@ export default function LoginPage() {
       <form onSubmit={submit} className="panel w-80 p-6">
         <div className="mono mb-1 text-sm font-semibold tracking-wider">YOR</div>
         <div className="muted mb-5 text-[12px]">{mode === "login" ? "Sign in to your workspace" : "Create an account"}</div>
-        <label className="muted mb-1 block text-[12px]">API server</label>
-        <input className="input mono mb-3" type="url" placeholder="https://api.example.org" value={server} onChange={(e) => setServer(e.target.value)} required />
+        <ServerChoice value={server} onChange={setServer} />
         <label className="muted mb-1 block text-[12px]">Email</label>
         <input className="input mb-3" type="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} required />
         {mode === "register" && (
