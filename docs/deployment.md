@@ -104,7 +104,7 @@ The script installs apt libraries and ffmpeg, a Python 3.12 venv with CPU torch,
 
 ### Serving the API from this machine (alternative)
 
-`scripts/serve_public.ps1` runs the API on this machine behind a Cloudflare quick tunnel and points the web project at it. It is only useful for local GPU models; the Vercel deployment does not need it.
+`scripts/serve_public.ps1` runs the API on this machine behind a Cloudflare quick tunnel. It is only useful for local GPU models; the Vercel deployment does not need it. By default it leaves the live site on `https://yor-api.vercel.app`; enter the printed tunnel URL as the API server on the login page to use your machine. `-PointVercel` rebuilds the site against the tunnel instead, which breaks the site once the script stops; `-RestoreVercel` switches it back.
 
 ## Security checklist
 

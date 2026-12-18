@@ -1,9 +1,25 @@
-# Runs the YOR API on this machine behind a Cloudflare quick tunnel and points the Vercel site at it.
-# Usage (repo root):  powershell -ExecutionPolicy Bypass -File scripts\serve_public.ps1 [-SkipVercel]
-param([int]$Port = 8000, [string]$WebOrigin = "https://yor-silk.vercel.app", [switch]$SkipVercel)
+# Optional: serves the API from this machine (local GPU models) via a quick tunnel; -PointVercel/-RestoreVercel switch the live site
+param([int]$Port = 8000, [string]$WebOrigin = "https://yor-silk.vercel.app", [switch]$PointVercel, [switch]$RestoreVercel, [string]$HostedApiUrl = "https://yor-api.vercel.app")
 
 $ErrorActionPreference = "Stop"
 $repoRoot = Split-Path -Parent $PSScriptRoot
+
+# NEXT_PUBLIC_* values are baked in at build time, so each change needs a fresh production build from GitHub main
+function Set-WebApiUrl([string]$url) {
+    Push-Location $repoRoot
+    try {
+        vercel env add NEXT_PUBLIC_API_URL --environment production --value $url --force --yes | Out-Null
+        if ($LASTEXITCODE -ne 0) { throw "Could not set NEXT_PUBLIC_API_URL on Vercel (is the Vercel CLI logged in?)" }
+        $project = vercel api /v9/projects/yor | ConvertFrom-Json
+        $body = @{ name = "yor"; project = "yor"; target = "production"; gitSource = @{ type = "github"; repoId = $project.link.repoId; ref = "main" } } | ConvertTo-Json -Compress
+        $bodyFile = Join-Path $env:TEMP "yor-deploy.json"
+        [System.IO.File]::WriteAllText($bodyFile, $body)
+        $deployment = vercel api /v13/deployments -X POST --input $bodyFile | ConvertFrom-Json
+        Write-Host "Vercel rebuild started with API $url : https://$($deployment.url) (about 30 s)"
+    } finally { Pop-Location }
+}
+
+if ($RestoreVercel) { Set-WebApiUrl $HostedApiUrl; return }
 $python = Join-Path $repoRoot ".venv\Scripts\python.exe"
 $apiDir = Join-Path $repoRoot "services\api"
 
@@ -35,25 +51,17 @@ Write-Host "Public API URL: $publicUrl"
 $env:YOR_PUBLICBASEURL = $publicUrl
 $env:YOR_CORSORIGINS = "$WebOrigin,http://localhost:3000,http://localhost:8081"
 
-if (-not $SkipVercel) {
-    # NEXT_PUBLIC_* values are baked in at build time, so a fresh production build follows
-    Push-Location $repoRoot
-    try {
-        vercel env add NEXT_PUBLIC_API_URL --environment production --value $publicUrl --force --yes | Out-Null
-        if ($LASTEXITCODE -ne 0) { throw "Could not set NEXT_PUBLIC_API_URL on Vercel (is the Vercel CLI logged in?)" }
-        $project = vercel api /v9/projects/yor | ConvertFrom-Json
-        $body = @{ name = "yor"; project = "yor"; target = "production"; gitSource = @{ type = "github"; repoId = $project.link.repoId; ref = "main" } } | ConvertTo-Json -Compress
-        $bodyFile = Join-Path $env:TEMP "yor-deploy.json"
-        [System.IO.File]::WriteAllText($bodyFile, $body)
-        $deployment = vercel api /v13/deployments -X POST --input $bodyFile | ConvertFrom-Json
-        Write-Host "Vercel rebuild started: https://$($deployment.url) (about 30 s)"
-    } finally { Pop-Location }
-}
+if ($PointVercel) { Set-WebApiUrl $publicUrl }
+else { Write-Host "The Vercel site still uses $HostedApiUrl. Enter $publicUrl as the API server on the login page to use this machine." }
 
 Write-Host "Starting the API on port $Port. Press Ctrl+C to stop; the tunnel stops with it."
 Push-Location $apiDir
 try {
+    # SQLite databases the API created on its own have the tables but no alembic revision; mark them current
+    $revision = & $python -m alembic current 2>$null
+    if (-not ($revision -match "[0-9a-f]{4}") -and (Test-Path (Join-Path $repoRoot "data\yor.db"))) { & $python -m alembic stamp head }
     & $python -m alembic upgrade head
+    if ($LASTEXITCODE -ne 0) { throw "alembic upgrade head failed; see the error above" }
     & $python -m uvicorn app.main:app --host 127.0.0.1 --port $Port
 } finally {
     Pop-Location
