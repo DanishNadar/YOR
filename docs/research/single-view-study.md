@@ -40,9 +40,9 @@ The user requirement was a textured, geometrically clean mesh from a single phot
 
 ### 2.1 Base shape: TripoSR
 
-TripoSR predicts a triplane NeRF from a 512 × 512 crop of the foreground. Marching cubes on its density field gives a mesh with per-vertex colours. YOR records:
+TripoSR predicts a triplane NeRF from a $512 	imes 512$ crop of the foreground. Marching cubes on its density field gives a mesh with per-vertex colours. YOR records:
 
-- the conditioning camera: position (1.9, 0, 0) looking at the origin, +z up, vertical field of view 40°;
+- the conditioning camera: position $(1.9, 0, 0)$ looking at the origin, $+z$ up, vertical field of view 40°;
 - the exact crop frame (`preparedFrame`).
 
 From these, every image pixel can be related to the mesh. The camera model was verified against the cat job: projected vertex colours correlate with the photo at r = 0.87.
@@ -53,10 +53,18 @@ From these, every image pixel can be related to the mesh. The camera model was v
 2. **Rasterise.** Each texel stores its face id and barycentric coordinates, so it has a 3D point.
 3. **Project.** Each texel point is cast into the photo. Its weight is
 
-   w = smoothstep(n·v, 0.15, 0.45) · visible · mask_eroded,blurred
+   $$
+   w = s(\mathbf{n}\cdot\mathbf{v};\ 0.15, 0.45)\cdot \mathrm{vis}\cdot 	ilde{M},
+   $$
 
-   where n is the surface normal, v the direction to the camera, `visible` an exact ray-cast visibility test against the mesh, and `mask_eroded,blurred` a softened foreground mask that keeps background pixels off the silhouette.
-4. **Blend.** colour = w · photo + (1 − w) · (g ⊙ c_TripoSR + o). The gain g and offset o are a per-channel linear fit, made on the seen texels, that maps TripoSR's colours onto the photo's. This keeps the unseen side consistent in tone with the seen side.
+   where $s$ is smoothstep, $\mathbf{n}$ the surface normal, $\mathbf{v}$ the direction to the camera, $\mathrm{vis} \in \{0, 1\}$ an exact ray-cast visibility test against the mesh, and $	ilde{M}$ the eroded, blurred foreground mask that keeps background pixels off the silhouette.
+4. **Blend.**
+
+   $$
+   c = w\, I + (1 - w)\,igl(\mathbf{g} \odot c_{	ext{TripoSR}} + \mathbf{o}igr).
+   $$
+
+   The gain $\mathbf{g}$ and offset $\mathbf{o}$ are a per-channel linear fit, made on the seen texels, that maps TripoSR's colours onto the photo's. This keeps the unseen side consistent in tone with the seen side.
 5. **Gutter dilation**, so mip-mapping does not bleed background colour into the texture.
 6. **Transfer.** The texture is baked once, on the coarse mesh. The subdivided and relief-displaced mesh inherits it by closest-point lookup. Because relief moves vertices only along camera rays, each vertex's undisplaced position (stored as `reliefRatio`) lands back on the coarse surface, and the photo alignment survives.
 
@@ -64,15 +72,19 @@ From these, every image pixel can be related to the mesh. The camera model was v
 
 TripoSR gets the global shape roughly right but loses fine relief and leaves marching-cubes terraces. MoGe-2 recovers fine relief from the photo but is only defined up to an affine ambiguity and sees one side only. The relief stage combines the two in the camera's ray-distance domain:
 
-1. Ray-cast the coarse TripoSR mesh from the input camera to get the model distance D_m on a grid of `reliefResolution`² pixels.
-2. Run MoGe-2 on the original photo. Resample its point-map distance D_p into the same grid using the crop frame.
-3. Fit D_m ≈ a·D_p + b on the overlap, using iterative median-absolute-deviation rejection over 4 rounds.
-4. Split by frequency with a Gaussian of σ = band × grid side:
+1. Ray-cast the coarse TripoSR mesh from the input camera to get the model distance $D_m$ on a grid of $n^2$ pixels, $n$ = `reliefResolution`.
+2. Run MoGe-2 on the original photo. Resample its point-map distance $D_p$ into the same grid using the crop frame.
+3. Fit $D_m pprox a D_p + b$ on the overlap, using iterative median-absolute-deviation rejection over 4 rounds.
+4. Split by frequency with a Gaussian $G_\sigma$, $\sigma = 	ext{band} 	imes n$:
 
-   target = G_σ ∗ D_m + (â·D_p + b̂ − G_σ ∗ (â·D_p + b̂))
+   $$
+   D_{	ext{target}} = G_\sigma st D_m + \Bigl[(\hat{a} D_p + \hat{b}) - G_\sigma st (\hat{a} D_p + \hat{b})\Bigr].
+   $$
 
-5. Soft-limit the photo detail at 6 × its robust spread, using tanh. Fade the blending weight smoothly around depth jumps (hair against background, occluding edges) and near the silhouette.
-6. Subdivide the mesh by midpoint (1→4) 0–2 times. Then move each visible, camera-facing vertex along its camera ray to the target distance. "Visible" means its distance is within 0.4 % of D_m.
+   The first term keeps TripoSR's low frequencies; the bracket adds MoGe-2's high frequencies.
+
+5. Soft-limit the photo detail $h$ at $6	imes$ its robust spread $\hat{\sigma}_h$, as $6\hat{\sigma}_h 	anhigl(h / 6\hat{\sigma}_higr)$. Fade the blending weight smoothly around depth jumps (hair against background, occluding edges) and near the silhouette.
+6. Subdivide the mesh by midpoint ($1 	o 4$ faces) 0–2 times. Then move each visible, camera-facing vertex along its camera ray to the target distance. "Visible" means its distance is within $0.4\,\%$ of $D_m$.
 7. **Unseen smoothing.** Apply extra Taubin smoothing only to `GENERATIVE` vertices, with a weight feathered over 8 rings. This removes the terraces on the back without touching relief taken from the photo.
 
 ### 2.4 Adversarial detail synthesis (`yor/reconstruction/synthesis.py`)
@@ -82,7 +94,7 @@ This is a test-time, per-job fit:
 - **Training pairs.** Crops of (TripoSR colours rendered from the input camera → photo) are taken from the seen region.
 - **Generator.** A residual CNN with 4 blocks and width 32, plus a noise channel.
 - **Discriminator.** A spectral-norm PatchGAN with hinge loss.
-- **Loss.** 10 · L1 + 1 · adversarial; Adam at 2 × 10⁻⁴ with β = (0.5, 0.999); 600 iterations.
+- **Loss.** $\mathcal{L} = 10\,\mathcal{L}_1 + \mathcal{L}_{	ext{adv}}$; Adam at $2 	imes 10^{-4}$ with $eta = (0.5, 0.999)$; 600 iterations.
 
 The generator is then applied to renders from virtual cameras at azimuths 90°, 180° and 270°. Those images are projected into the texture as extra views, weighted by facing, depth visibility and mask. An L1-only generator (no adversarial term) is run as the control.
 
@@ -93,7 +105,7 @@ The generator is then applied to renders from virtual cameras at azimuths 90°, 
 1. Align the prediction to the true shape by similarity ICP, started from 15 yaw and pitch seeds; keep the best fit, then refine it.
 2. Compute F-score at 1 %, 2 % and 5 % of the diagonal, on the full surface and on the **front**, meaning the true surface the input camera saw.
 3. Compute Chamfer-L1 as a percentage of the diagonal.
-4. Compute normal consistency, |n_pred · n_gt|, and mean normal error on the front.
+4. Compute normal consistency, $\lvert \mathbf{n}_{	ext{pred}} \cdot \mathbf{n}_{	ext{gt}} vert$, and mean normal error on the front.
 
 **Photometric.** The textured mesh is ray-cast from the input camera and compared with the prepared input inside the eroded foreground: PSNR and SSIM at 512 px. Silhouette IoU is reported for images without a true shape.
 
@@ -103,7 +115,7 @@ The generator is then applied to renders from virtual cameras at azimuths 90°, 
 - leave an 8 px guard band;
 - score the right 35 %.
 
-Metrics are PSNR, SSIM, the high-frequency energy ratio (Laplacian energy against the photo's; 1 is ideal) and a sliced-Wasserstein distance between 7 × 7 patch distributions (lower means more photo-like statistics).
+Metrics are PSNR, SSIM, the high-frequency energy ratio (Laplacian energy against the photo's; 1 is ideal) and a sliced-Wasserstein distance between $7 	imes 7$ patch distributions (lower means more photo-like statistics).
 
 **Timing.** Every number is a cold wall-clock time, and peak resident memory is sampled. TripoSR and MoGe-2 outputs are cached per image, so post-processing variants are timed on their own.
 
@@ -272,7 +284,7 @@ On the seen surface, the final default improves on raw TripoSR in every column:
 
 Band 0.25 is best on whole-surface F and Chamfer, but worse on the seen surface and 4–5× slower. So 0.08 stays the default.
 
-**Remaining visible artefact.** A faint horizontal banding is still visible in grey clay renders of the portraits. A vertex-level check on portrait-night showed that visible vertices land on the target depth with median error below 10⁻¹⁵ (99th percentile 0.03, at relief-weight borders). So the banding is in the target depth itself, from MoGe-2, and not in the mesh construction. It disappears under texture.
+**Remaining visible artefact.** A faint horizontal banding is still visible in grey clay renders of the portraits. A vertex-level check on portrait-night showed that visible vertices land on the target depth with median error below $10^{-15}$ (99th percentile 0.03, at relief-weight borders). So the banding is in the target depth itself, from MoGe-2, and not in the mesh construction. It disappears under texture.
 
 ## 6. Personal photos: outcome
 

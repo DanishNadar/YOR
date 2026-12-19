@@ -12,7 +12,7 @@ What fits here: the human-specific diffusion pipelines need SMPL-X (a registrati
 
 ## Method now in the high-fidelity profile
 
-1. **Shape: TripoSG** (MIT) generates a closed 360-degree shape. Each sample is first checked on a 32³ grid: a healthy object is one solid piece, while a failed sample is a thin shell in many fragments. A failed sample is kept beside the job and sampling restarts from the next seed (up to two retries).
+1. **Shape: TripoSG** (MIT) generates a closed 360-degree shape. Each sample is first checked on a $32^3$ grid: a healthy object is one solid piece, while a failed sample is a thin shell in many fragments. A failed sample is kept beside the job and sampling restarts from the next seed (up to two retries).
 
 Registration into the TripoSR camera frame then has three steps:
 
@@ -75,7 +75,7 @@ For two of three consented portraits, TripoSG returned a thin, fragmented shell 
 - 1.5–2.2% of the grid solid, against 13% for the portrait that worked;
 - 38–280 separate pieces.
 
-The night portrait failed with seeds 0, 1 and 2, so the failure follows the input, not the seed. Both photos crop to a tall, narrow bust under coloured or low light. The red portrait's sample with seed 1 was healthy (`portrait-red-v3`, silhouette IoU 0.95 after registration). The pipeline now detects this on a 32³ grid before decoding, resamples up to twice, and keeps TripoSR's shape when every sample fails. (`portrait-night-v3` was run before that last rule and registered a degenerate sample anyway; `portrait-night-v4` supersedes it.)
+The night portrait failed with seeds 0, 1 and 2, so the failure follows the input, not the seed. Both photos crop to a tall, narrow bust under coloured or low light. The red portrait's sample with seed 1 was healthy (`portrait-red-v3`, silhouette IoU 0.95 after registration). The pipeline now detects this on a $32^3$ grid before decoding, resamples up to twice, and keeps TripoSR's shape when every sample fails. (`portrait-night-v3` was run before that last rule and registered a degenerate sample anyway; `portrait-night-v4` supersedes it.)
 
 ## Hidden surface behind an occluder: slope-continuous fill
 

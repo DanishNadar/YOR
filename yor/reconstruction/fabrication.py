@@ -84,7 +84,15 @@ def cleanMesh(bundle: GeometryBundle, keepLargestComponent: bool = True, minComp
         parts = mesh.split(only_watertight=False)
         if len(parts) > 1:
             largest = max(len(p.faces) for p in parts)
-            kept = [p for p in parts if len(p.faces) >= minComponentFraction * largest]
+            # Separate parts built on purpose (an eyeglasses frame and its temples) are small but kept
+            protected = bundle.get("glassesFrame")
+            protectedPoints = bundle.positions[protected.astype(bool)] if protected is not None and protected.any() else None
+            if protectedPoints is not None:
+                from scipy.spatial import cKDTree
+
+                tree = cKDTree(protectedPoints)
+            isProtected = lambda part: protectedPoints is not None and float(tree.query(part.vertices[:1])[0][0]) < 1e-6
+            kept = [p for p in parts if len(p.faces) >= minComponentFraction * largest or isProtected(p)]
             removedComponents = len(parts) - len(kept)
             import trimesh
 
@@ -120,6 +128,14 @@ def smooth(bundle: GeometryBundle, iterations: int = 5) -> GeometryBundle:
 # Watertight closure via screened Poisson on the mesh's own samples; new surface is labelled repair-generated
 def makeWatertight(bundle: GeometryBundle, depth: int = 9) -> GeometryBundle:
     from yor.fusion.completion import poissonReconstruct
+
+    # A built eyeglasses frame is already closed; a Poisson surface through it and the face would web the two together
+    frame = bundle.get("glassesFrame")
+    if frame is not None and frame.any() and bundle.isMesh:
+        head, glasses = meshPart(bundle, ~frame.astype(bool)), meshPart(bundle, frame.astype(bool))
+        closed = makeWatertight(head, depth)
+        closed.setAttribute("glassesFrame", np.zeros(closed.count, np.uint8))
+        return joinMeshes(closed, glasses)
 
     mesh = toTrimesh(bundle)
     points, faceIndex = mesh.sample(max(50000, 4 * len(mesh.vertices)), return_index=True)
@@ -258,3 +274,21 @@ def printabilityReport(bundle: GeometryBundle, minWallThickness: float | None = 
         if thickness is not None and thickness < minWallThickness:
             report.issues.append(f"thinnest wall {thickness:.3g} {bundle.units} below required {minWallThickness:.3g}")
     return report
+
+
+# The faces whose corners are all in the vertex mask, with their vertices and attributes
+def meshPart(bundle: GeometryBundle, vertexMask: np.ndarray) -> GeometryBundle:
+    keepFaces = vertexMask[bundle.faces].all(1)
+    used = np.unique(bundle.faces[keepFaces])
+    remap = np.full(bundle.count, -1, np.int64)
+    remap[used] = np.arange(len(used))
+    return GeometryBundle(bundle.positions[used], remap[bundle.faces[keepFaces]], attributes={k: v[used] for k, v in bundle.attributes.items()}, coordinateFrame=bundle.coordinateFrame,
+                          units=bundle.units, metricCalibrated=bundle.metricCalibrated, scaleSource=bundle.scaleSource, modelRegistry=list(bundle.modelRegistry), metadata=dict(bundle.metadata))
+
+
+# Two meshes as one bundle (separate shells); attributes both carry are kept
+def joinMeshes(first: GeometryBundle, second: GeometryBundle) -> GeometryBundle:
+    shared = set(first.attributes) & set(second.attributes)
+    return GeometryBundle(np.concatenate([first.positions, second.positions]), np.concatenate([first.faces, second.faces + first.count]),
+                          attributes={k: np.concatenate([first.attributes[k], second.attributes[k]]) for k in shared}, coordinateFrame=first.coordinateFrame, units=first.units,
+                          metricCalibrated=first.metricCalibrated, scaleSource=first.scaleSource, modelRegistry=list(first.modelRegistry), metadata=dict(first.metadata))

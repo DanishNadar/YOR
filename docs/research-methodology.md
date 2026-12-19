@@ -49,7 +49,7 @@ Viewing-direction error after alignment is 0.01–0.08° in every run. After the
 - Do not read the 100 ms "win" as a trend.
 - Precision is below 1 partly because the TSDF surface extends past the ground-truth geometry (the reference is a finite ground patch plus objects).
 
-**Frame-count: what went wrong first.** The first run used ICP alignment and reported F @2 cm ≈ 0.005 and Chamfer ≈ 0.66 m. Those numbers were an evaluation bug, not a reconstruction failure:
+**Frame-count: what went wrong first.** The first run used ICP alignment and reported $F_{2\,	ext{cm}} pprox 0.005$ and Chamfer $pprox 0.66$ m. Those numbers were an evaluation bug, not a reconstruction failure:
 
 1. ICP from an arbitrary SfM gauge converged to wrong local minima.
 2. A first camera-based attempt matched keyframes by the number in the file name, which is the sample index. That gave 8–16° view errors.
@@ -125,7 +125,7 @@ A fair comparison needs real captures with labelled bad frames, or corruptions w
 - With three seeds the intervals overlap, so this is a direction, not a significant result.
 - The blurred variants scoring slightly above the clean run is within noise. It is not evidence that blur helps.
 
-The first version of this experiment reported F ≈ 0. That was an evaluation bug: multi-image inputs are renamed `img_NNNNNN`, so the timestamp match against the ground-truth cameras failed. `observations/extracted/names.json` now records the original names.
+The first version of this experiment reported $F pprox 0$. That was an evaluation bug: multi-image inputs are renamed `img_NNNNNN`, so the timestamp match against the ground-truth cameras failed. `observations/extracted/names.json` now records the original names.
 
 ## Experiment 5: runtime profiles (`configs/experiments/profiles.yaml`)
 

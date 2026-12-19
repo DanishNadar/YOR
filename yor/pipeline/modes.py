@@ -36,7 +36,7 @@ def exportStage(ctx: JobContext, mesh: GeometryBundle, name: str, formats: list[
 
 # UV texture from the input photo, baked once on the coarse model surface and carried onto every exported variant
 def bakeProjectedTexture(ctx: JobContext, mesh: GeometryBundle):
-    from yor.reconstruction.texture import BakedTexture, FrameSplit, PhotoCamera, diffusePhotoColours, prepareTexels, shadeTexels, transferAtlas
+    from yor.reconstruction.texture import BakedTexture, BakeSettings, FrameSplit, PhotoCamera, diffusePhotoColours, prepareTexels, shadeTexels, transferAtlas
 
     projection = mesh.metadata["textureProjection"]
     if mesh.get("colors") is None:
@@ -68,16 +68,29 @@ def bakeProjectedTexture(ctx: JobContext, mesh: GeometryBundle):
                 frameMask = cv2.imread(str(frameMaskPath), cv2.IMREAD_GRAYSCALE) > 127 if frameMaskPath.exists() else None
                 frames = FrameSplit(readRgb(parsing["glasses"]["removedImage"]), readRgb(parsing["glasses"]["frameColourImage"]), coarse.get("glassesFrame").astype(bool), frameMask)
         colours = coarse.get("colors")
+        critic = textureConfig.get("critic", {})
+        settings = None
+        if critic.get("enabled") and classes is not None and textureConfig.get("unseenFill") == "harmonic":
+            # Generator against critic on a smaller atlas; the winning settings then bake the full-size texture below
+            from yor.reconstruction.adversarial import adversarialBake
+
+            searchTexels = prepareTexels(coarse.positions, coarse.faces, int(critic.get("searchSize", 1024)))
+            report = lambda done, total, score, best: ctx.progress("export", done / total, f"texture critic round {done}/{total}: score {score:.3f} (best {best:.3f})")
+            *_, search = adversarialBake(searchTexels, coarse.positions, coarse.faces, coarse.get("provenance"), coarse.get("colors"), camera, frames, classes,
+                                         threshold=float(critic.get("threshold", 0.75)), maxRounds=int(critic.get("maxRounds", 8)), criticSide=int(critic.get("side", 512)), progress=report)
+            settings = BakeSettings(**{k: tuple(v) if isinstance(v, list) else v for k, v in search["settings"].items()})
+            ctx.path("metrics", "critic.json").write_text(json.dumps(search, indent=1, default=float))
+            info["critic"] = {k: search[k] for k in ("threshold", "passed", "score", "rounds", "seconds", "settings")}
         if textureConfig.get("unseenFill") == "harmonic":
-            colours, info["unseenFill"] = diffusePhotoColours(coarse.positions, coarse.faces, coarse.get("provenance"), camera, frames, classes, coarse.get("colors"))
+            colours, info["unseenFill"] = diffusePhotoColours(coarse.positions, coarse.faces, coarse.get("provenance"), camera, frames, classes, coarse.get("colors"), settings=settings)
             vertexGroups = info["unseenFill"].pop("vertexGroups", None)
             if vertexGroups is not None:
                 np.save(ctx.path("meshes", "coarse_groups.npy"), vertexGroups)
         info["glassesFrames"] = frames is not None
-        facing = tuple(textureConfig.get("photoFacing", (0.1, 0.45)))
+        facing = (settings.facingLow, settings.facingHigh) if settings is not None else tuple(textureConfig.get("photoFacing", (0.1, 0.45)))
         detailGroups = vertexGroups if textureConfig.get("unseenDetail", True) else None
         detailInfo: dict = {}
-        baked = shadeTexels(texels, colours, coarse.get("provenance"), camera, facing=facing, frames=frames, vertexGroups=detailGroups, classes=classes, detailInfo=detailInfo)
+        baked = shadeTexels(texels, colours, coarse.get("provenance"), camera, facing=facing, frames=frames, vertexGroups=detailGroups, classes=classes, detailInfo=detailInfo, settings=settings)
         if detailInfo:
             info["unseenDetail"] = detailInfo
         synthesis = textureConfig.get("synthesis", {})
@@ -103,7 +116,7 @@ def bakeProjectedTexture(ctx: JobContext, mesh: GeometryBundle):
         info = {**info, "transferSeconds": round(time.perf_counter() - transferStarted, 2)}
     mesh.metadata["texture"] = {
         "size": int(baked.image.shape[0]), "photoTexelFraction": round(baked.photoFraction, 4), "seconds": round(time.perf_counter() - started, 2), **info,
-        "source": "input photo projected onto camera-facing surface; elsewhere " + ("adversarially synthesised views of the model colours (generative)" if "synthesis" in info else "photo colours interpolated across the unseen surface" + (" within face-parsing classes" if info.get("unseenFill", {}).get("semantic") else "") + " (interpolated, not observed)" if info.get("unseenFill", {}).get("applied") else "TripoSR colour field, tone-matched (generative)") + ("; eyeglasses frame coloured from the photo's frame pixels" if info.get("glassesFrames") else "") + ("; unseen hair, skin and clothing carry the photo's own fine detail of that class, tiled (generative)" if info.get("unseenDetail") else ""),
+        "source": "input photo projected onto camera-facing surface; elsewhere " + ("adversarially synthesised views of the model colours (generative)" if "synthesis" in info else "photo colours interpolated across the unseen surface" + (" within face-parsing classes" if info.get("unseenFill", {}).get("semantic") else "") + " (interpolated, not observed)" if info.get("unseenFill", {}).get("applied") else "TripoSR colour field, tone-matched (generative)") + ("; eyeglasses frame coloured from the photo's frame pixels" if info.get("glassesFrames") else "") + ("; unseen hair, skin and clothing carry the photo's own fine detail of that class, tiled (generative)" if info.get("unseenDetail") else "") + (f"; bake settings searched against an adversarial patch critic (score {info['critic']['score']:.3f}, threshold {info['critic']['threshold']})" if "critic" in info else ""),
         "toneGain": [round(v, 4) for v in baked.toneGain], "toneOffset": [round(v, 3) for v in baked.toneOffset],
     }
     return baked
@@ -212,6 +225,8 @@ def singleViewReconstruction(ctx: JobContext, imagePath: Path) -> dict:
 
 # A stronger 360-degree generator replaces TripoSR's shape; TripoSR still fixes the camera frame the prior is registered into
 def singleViewShapePrior(ctx: JobContext, reference: GeometryBundle, prepared, mask: np.ndarray, single: dict) -> dict:
+    from PIL import Image
+
     from yor.models.adapters.triposg import triposgInput
     from yor.models.adapters.triposr import inputCameraPosition, inputFovyDegrees
     from yor.models.registry import availability, loadAdapter, modelSpecs
@@ -224,8 +239,16 @@ def singleViewShapePrior(ctx: JobContext, reference: GeometryBundle, prepared, m
         raise StageError("reconstruction", f"shape prior {modelId} is blocked: {'; '.join(status['blockedReasons'])}", "install it with scripts/install_models.py or remove singleView.shapePrior")
     steps = int(single.get("shapePriorSteps", 50))
     timings: dict = {}
-    latentPath = ctx.path("meshes", f"{modelId}_latents.npy")
-    rawPath = ctx.path("meshes", f"{modelId}_raw.npz")
+    started = time.perf_counter()
+    detected = detectPhotoFace(ctx, prepared, single)
+    timings["faceParsingSeconds"] = time.perf_counter() - started
+    # Generators turn eyeglasses into thick shells fused to the face; with the frame painted out the head comes back bare and
+    # the frame is rebuilt from the photo's own outline as a separate part
+    separate = bool(detected.get("separateGlasses"))
+    conditioning = Image.fromarray(detected["removed"]) if separate else prepared
+    suffix = "_noglasses" if separate else ""
+    latentPath = ctx.path("meshes", f"{modelId}_latents{suffix}.npy")
+    rawPath = ctx.path("meshes", f"{modelId}_raw{suffix}.npz")
     # Sampling and decoding are the slow parts, so a rerun reuses what an interrupted job already wrote
     prior = GeometryBundle.load(rawPath) if rawPath.exists() and latentPath.exists() and latentPath.stat().st_mtime <= rawPath.stat().st_mtime else None
     decoded = prior.metadata.get("decode") if prior is not None else None
@@ -236,7 +259,7 @@ def singleViewShapePrior(ctx: JobContext, reference: GeometryBundle, prepared, m
         seed, retries = int(single.get("shapePriorSeed", 0)), int(single.get("shapePriorRetries", 0))
         attempts = []
         # A resumed job skips seeds an earlier attempt already found degenerate
-        while not latentPath.exists() and ctx.path("meshes", f"{modelId}_latents_failed_seed{seed}.npy").exists():
+        while not latentPath.exists() and ctx.path("meshes", f"{modelId}_latents{suffix}_failed_seed{seed}.npy").exists():
             attempts.append({"seed": seed, "healthy": False, "note": "found degenerate by an earlier attempt"})
             seed += 1
         latents = np.load(latentPath) if latentPath.exists() else None
@@ -244,7 +267,7 @@ def singleViewShapePrior(ctx: JobContext, reference: GeometryBundle, prepared, m
             if latents is None:
                 started = time.perf_counter()
                 ctx.progress("reconstruction", 0.0, f"running {modelId} ({steps} flow steps; minutes per step on CPU), seed {seed}")
-                latents = adapter.generateLatents(triposgInput(prepared, mask), steps=steps, seed=seed, progress=lambda done, total: ctx.progress("reconstruction", done / total, f"{modelId} step {done}/{total}"))
+                latents = adapter.generateLatents(triposgInput(conditioning, mask), steps=steps, seed=seed, progress=lambda done, total: ctx.progress("reconstruction", done / total, f"{modelId} step {done}/{total}"))
                 np.save(latentPath, latents)
                 timings["samplingSeconds"] = timings.get("samplingSeconds", 0.0) + time.perf_counter() - started
             health = adapter.fieldHealth(latents)
@@ -253,7 +276,7 @@ def singleViewShapePrior(ctx: JobContext, reference: GeometryBundle, prepared, m
             if healthy or len(attempts) > retries:
                 break
             # A failed sample is kept beside the job, never overwritten, and sampling restarts from another seed
-            latentPath.rename(ctx.path("meshes", f"{modelId}_latents_failed_seed{seed}.npy"))
+            latentPath.rename(ctx.path("meshes", f"{modelId}_latents{suffix}_failed_seed{seed}.npy"))
             ctx.progress("reconstruction", None, f"{modelId} sample with seed {seed} is degenerate ({health['components']} pieces, {health['insideFraction']:.3f} solid); resampling")
             seed, latents = seed + 1, None
         ctx.progress("reconstruction", None, f"decoding the {modelId} surface")
@@ -281,16 +304,27 @@ def singleViewShapePrior(ctx: JobContext, reference: GeometryBundle, prepared, m
     positions, head = singleViewHeadFit(positions, prior.faces, prepared)
     timings["alignSeconds"] = time.perf_counter() - started
     started = time.perf_counter()
-    frameVertices, parsing = singleViewFaceParsing(ctx, positions, prior.faces, prepared, single)
-    timings["faceParsingSeconds"] = time.perf_counter() - started
+    positions, frameVertices, glassesMesh, parsing = singleViewFaceParsing(ctx, positions, prior.faces, detected)
+    timings["faceParsingSeconds"] += time.perf_counter() - started
+    headFaces = prior.faces
 
     aligned = GeometryBundle(positions, prior.faces, units=Units.ARBITRARY, coordinateFrame="triposr-object", modelRegistry=list(prior.modelRegistry) + list(reference.modelRegistry), metadata=dict(reference.metadata))
     side = 1024
     camera = PhotoCamera(np.zeros((side, side, 3), np.uint8), np.ones((side, side), bool), inputCameraPosition, up, inputFovyDegrees)
     _, _, _, firstHit = camera.cast(positions, prior.faces, side)
     visible = cameraVisible(positions, camera, firstHit, 0.004 * float(np.linalg.norm(np.ptp(positions, axis=0))))
+    provenance = np.where(visible, int(Provenance.MONOCULAR_ESTIMATED), int(Provenance.GENERATIVE)).astype(np.uint8)
+    if glassesMesh is not None:
+        # Visibility is the bare head's, so skin behind the thin rims still takes the photo (with its frame painted out)
+        glassesPositions, glassesFaces, part = glassesMesh
+        positions = np.concatenate([positions, glassesPositions])
+        aligned = GeometryBundle(positions, np.concatenate([headFaces, glassesFaces + len(prior.positions)]), units=Units.ARBITRARY, coordinateFrame="triposr-object", modelRegistry=aligned.modelRegistry, metadata=aligned.metadata)
+        # The front's outline is the photo's and its depth estimated; the temples are placed by rule beyond what the photo shows
+        provenance = np.concatenate([provenance, np.where(part == 0, int(Provenance.MONOCULAR_ESTIMATED), int(Provenance.EXTRAPOLATED)).astype(np.uint8)])
+        visible = np.concatenate([visible, part == 0])
+        frameVertices = np.concatenate([np.zeros(len(prior.positions), bool), np.ones(len(glassesPositions), bool)])
     # The prior is generated everywhere; where the photo sees it, the detail stage moves it onto monocular depth
-    aligned.setAttribute("provenance", np.where(visible, int(Provenance.MONOCULAR_ESTIMATED), int(Provenance.GENERATIVE)).astype(np.uint8))
+    aligned.setAttribute("provenance", provenance)
     # Base colours where the photo saw nothing: TripoSR's colour field at the nearest point of its surface (generative)
     from scipy.spatial import cKDTree
 
@@ -339,46 +373,77 @@ def singleViewHeadFit(positions: np.ndarray, faces: np.ndarray, prepared, side: 
     return positions, {"applied": True, "rounds": rounds}
 
 
-# Local face parsing (no identity, nothing leaves the machine): hair/skin/clothing classes for the unseen colour fill, and
-# the photo's eyeglasses frame matched to the prior's 3D frame so each takes the other's colour only where they coincide
-def singleViewFaceParsing(ctx: JobContext, positions: np.ndarray, faces: np.ndarray, prepared, single: dict) -> tuple[np.ndarray | None, dict]:
-    from yor.models.adapters.triposr import inputCameraPosition, inputFovyDegrees
+# Local face parsing (no identity, nothing leaves the machine) on the photo before the generator runs: hair/skin/clothing
+# classes for the unseen colour fill, and the photo's eyeglasses frame, painted out of the generator's input when found
+def detectPhotoFace(ctx: JobContext, prepared, single: dict) -> dict:
     from yor.models.registry import availability, getAdapter, modelSpecs
-    from yor.reconstruction.glasses import photoGlasses, priorFrameVertices, ruleGlasses, splitFrameImages
-    from yor.reconstruction.texture import PhotoCamera
+    from yor.reconstruction.glasses import photoGlasses, ruleGlasses, splitFrameImages
 
     if not single.get("faceParsing"):
-        return None, {"applied": False, "reason": "disabled"}
+        return {"info": {"applied": False, "reason": "disabled"}}
     status = availability(modelSpecs["mediapipe-face"])
     if not status["available"]:
-        return None, {"applied": False, "reason": f"mediapipe-face: {'; '.join(status['blockedReasons'])}"}
+        return {"info": {"applied": False, "reason": f"mediapipe-face: {'; '.join(status['blockedReasons'])}"}}
     image = np.ascontiguousarray(np.asarray(prepared.convert("RGB")))
     face = getAdapter("mediapipe-face").run(image)
     if face is None:
-        return None, {"applied": False, "reason": "no face in the photo"}
-    # The parsing model is research-only; without it, landmark and skin-colour rules give the same classes and frame
+        return {"info": {"applied": False, "reason": "no face in the photo"}}
+    foreground = cv2.imread(str(ctx.workDir / "masks" / "foreground.png"), cv2.IMREAD_GRAYSCALE) > 127
+    foreground = cv2.resize(foreground.astype(np.uint8), (image.shape[1], image.shape[0]), interpolation=cv2.INTER_NEAREST).astype(bool)
+    # The parsing model is research-only; without it, landmark and skin-colour rules give the classes, and traced rims the frame
     parserStatus = availability(modelSpecs["face-parsing"])
+    rules = ruleGlasses(image, face.landmarksPx, foreground)
     if parserStatus["available"]:
         parsed, model = photoGlasses(image, face.landmarksPx, getAdapter("face-parsing")), "face-parsing"
+        if rules["found"]:
+            parsed.update({k: rules[k] for k in ("frame", "frameFront", "rims", "frameShape", "rimConfidence", "framePixels")})
     else:
-        foreground = cv2.imread(str(ctx.workDir / "masks" / "foreground.png"), cv2.IMREAD_GRAYSCALE) > 127
-        foreground = cv2.resize(foreground.astype(np.uint8), (image.shape[1], image.shape[0]), interpolation=cv2.INTER_NEAREST).astype(bool)
-        parsed, model = ruleGlasses(image, face.landmarksPx, foreground), "rules (mediapipe-face landmarks and photo skin colour)"
+        parsed, model = rules, "rules (mediapipe-face landmarks and photo skin colour)"
     cv2.imwrite(str(ctx.path("masks", "face_classes.png")), (parsed["classes"].astype(np.int16) + 1).astype(np.uint8))
-    summary = {k: v for k, v in parsed.items() if not isinstance(v, np.ndarray) and k != "classSource"}
+    summary = {k: v for k, v in parsed.items() if not isinstance(v, np.ndarray) and k not in ("classSource", "rims")}
     info = {"applied": True, "model": model, "classesImage": "masks/face_classes.png", "glasses": summary}
     if not parserStatus["available"]:
         info.update({"parserBlocked": "; ".join(parserStatus["blockedReasons"]), "classSource": parsed["classSource"]})
+    detected = {"info": info, "image": image, "landmarks": face.landmarksPx, "parsed": parsed}
     if not parsed["found"]:
-        return None, info
+        return detected
     removed, frameColour = splitFrameImages(image, parsed["frame"])
     cv2.imwrite(str(ctx.path("masks", "glasses_frame.png")), parsed["frame"].astype(np.uint8) * 255)
     cv2.imwrite(str(ctx.path("masks", "glasses_removed.png")), cv2.cvtColor(removed, cv2.COLOR_RGB2BGR))
     cv2.imwrite(str(ctx.path("masks", "glasses_frame_colour.png")), cv2.cvtColor(frameColour, cv2.COLOR_RGB2BGR))
+    info["glasses"].update({"removedImage": "masks/glasses_removed.png", "frameColourImage": "masks/glasses_frame_colour.png"})
+    detected.update({"removed": removed, "separateGlasses": bool(single.get("separateGlasses", True)) and "frameShape" in parsed})
+    return detected
+
+
+# After registration: either a 3D frame built from the photo's outline (head generated without glasses), or the prior's own
+# frame matched to the photo's so each takes the other's colour only where they coincide
+def singleViewFaceParsing(ctx: JobContext, positions: np.ndarray, faces: np.ndarray, detected: dict) -> tuple[np.ndarray, np.ndarray | None, tuple | None, dict]:
+    from yor.models.adapters.triposr import inputCameraPosition, inputFovyDegrees
+    from yor.reconstruction.glasses import buildFrameMesh, flattenGhostFrame, ghostFrameVertices, priorFrameVertices
+    from yor.reconstruction.texture import PhotoCamera
+
+    info = detected["info"]
+    if not info.get("applied") or not detected["parsed"]["found"]:
+        return positions, None, None, info
+    image, parsed = detected["image"], detected["parsed"]
     camera = PhotoCamera(image, np.ones(image.shape[:2], bool), inputCameraPosition, np.array([0.0, 0.0, 1.0]), inputFovyDegrees)
+    if detected.get("separateGlasses"):
+        # A generator given the painted-out photo can still leave a thin ghost of the frame; it is laid flat on the face first
+        landmarks = detected["landmarks"]
+        focal = (image.shape[0] / 2) / np.tan(np.radians(inputFovyDegrees) / 2)
+        faceWidth = float(np.linalg.norm(landmarks[234] - landmarks[454])) * float(np.linalg.norm(inputCameraPosition)) / focal
+        ghost = ghostFrameVertices(positions, faces, camera, parsed["frameFront"], faceWidth)
+        if ghost.any():
+            positions = flattenGhostFrame(positions, faces, ghost, rings=1)
+        info["glasses"]["ghostVerticesFlattened"] = int(ghost.sum())
+        # The front (rims and bridge) is extruded from the photo; the temples are tubes, so their pixels stay out of the extrusion
+        glassesPositions, glassesFaces, part, frameInfo = buildFrameMesh(positions, faces, camera, parsed["frameFront"], landmarks, parsed["frameShape"])
+        info["glasses"]["built"] = frameInfo
+        return positions, None, ((glassesPositions, glassesFaces, part) if frameInfo["applied"] else None), info
     frameVertices, frameInfo = priorFrameVertices(positions, faces, camera, parsed["glasses"] > 0.5, parsed["frame"])
-    info["glasses"].update({"prior": frameInfo, "removedImage": "masks/glasses_removed.png", "frameColourImage": "masks/glasses_frame_colour.png"})
-    return (frameVertices if frameInfo["applied"] else None), info
+    info["glasses"]["prior"] = frameInfo
+    return positions, (frameVertices if frameInfo["applied"] else None), None, info
 
 
 # Custom detail stage: Taubin-clean the marching-cubes surface, subdivide, and move what the photo saw to the photo's monocular relief

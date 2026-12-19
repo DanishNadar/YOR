@@ -207,10 +207,10 @@ def smoothVertexNormals(positions: np.ndarray, faces: np.ndarray, rounds: int = 
 
 
 # Per-texel visibility from the photo camera: 1 where the texel is the first surface its ray meets, fading to 0 within 1 %
-def photoVisibility(texels: TexelSet, camera: PhotoCamera, side: int = 2048) -> np.ndarray:
+def photoVisibility(texels: TexelSet, camera: PhotoCamera, side: int = 2048, occluders: np.ndarray | None = None) -> np.ndarray:
     side = min(side, max(camera.image.shape[:2]))
     view = PhotoCamera(np.zeros((side, side, 3), np.uint8), np.ones((side, side), bool), camera.position, camera.up, camera.fovyDegrees)
-    _, _, _, firstHit = view.cast(texels.vertexPositions, texels.faces, side)
+    _, _, _, firstHit = view.cast(texels.vertexPositions, texels.faces if occluders is None else texels.faces[occluders], side)
     x, y, _ = view.project(texels.points)
     ok = np.isfinite(x) & np.isfinite(y)
     rendered = sampleImage(np.nan_to_num(firstHit, nan=-1.0).astype(np.float32), np.where(ok, x, -1), np.where(ok, y, -1)).reshape(-1)
@@ -235,6 +235,23 @@ def fitTone(model: np.ndarray, photo: np.ndarray, confident: np.ndarray) -> tupl
     return gain, offset
 
 
+# The bake's sensitivity knobs, searched by the adversarial critic (yor.evaluation.critic) and recorded with every texture
+@dataclass
+class BakeSettings:
+    facingLow: float = 0.2
+    facingHigh: float = 0.55
+    detailGain: tuple[float, float, float] = (1.0, 1.0, 1.0)
+    detailScale: float = 0.004
+    hairDepth: float = 0.55
+    labelFacing: float = 0.0
+    coreFraction: float = 0.006
+    blendRounds: int = 60
+    hairNormalStrength: float = 3.0
+
+    def asDict(self) -> dict:
+        return {k: (list(v) if isinstance(v, tuple) else v) for k, v in self.__dict__.items()}
+
+
 # Photo glasses split for texturing: the photo with its frame painted out, each pixel's nearest frame colour, and the mesh's frame vertices
 @dataclass
 class FrameSplit:
@@ -245,8 +262,10 @@ class FrameSplit:
 
 
 # Photo where the capture camera saw the surface; synthesised views (if any) and then the tone-matched model colours elsewhere
-def shadeTexels(texels: TexelSet, vertexColors: np.ndarray, provenance: np.ndarray | None, camera: PhotoCamera, views: list[SynthesizedView] = (), facing: tuple[float, float] = (0.1, 0.45), frames: FrameSplit | None = None,
-                vertexGroups: np.ndarray | None = None, classes: np.ndarray | None = None, detailInfo: dict | None = None) -> BakedTexture:
+def shadeTexels(texels: TexelSet, vertexColors: np.ndarray, provenance: np.ndarray | None, camera: PhotoCamera, views: list[SynthesizedView] = (), facing: tuple[float, float] | None = None, frames: FrameSplit | None = None,
+                vertexGroups: np.ndarray | None = None, classes: np.ndarray | None = None, detailInfo: dict | None = None, settings: BakeSettings | None = None) -> BakedTexture:
+    settings = settings or BakeSettings()
+    facing = facing or (settings.facingLow, settings.facingHigh)
     fallback = np.einsum("nk,nkd->nd", texels.weights, vertexColors[texels.corners].astype(np.float64))
     seen = photoVisibility(texels, camera)
     x, y, _ = camera.project(texels.points)
@@ -260,6 +279,13 @@ def shadeTexels(texels: TexelSet, vertexColors: np.ndarray, provenance: np.ndarr
     else:
         # Frame geometry takes the photo's frame colour wherever it faces; everything else sees the photo with the frame painted out
         onFrame = np.einsum("nk,nk->n", texels.weights, frames.frameVertices[texels.corners].astype(np.float64)) > 0.5
+        frameFaces = frames.frameVertices[texels.vertexMap][texels.faces].all(1)
+        if frameFaces.any() and not frameFaces.all():
+            # Behind a thin frame built from the photo, the painted-out photo is the skin's colour: the frame does not occlude it
+            headSeen = photoVisibility(texels, camera, occluders=~frameFaces)
+            seen = np.where(onFrame, seen, headSeen)
+            weight = facingWeight(texels, camera.position, *facing) * seen * sampleImage(softMask, x, y).reshape(-1) * inside
+            toneSamples = weight > 0.8
         frameColour = sampleImage(frames.frameColour.astype(np.float32), x, y).reshape(-1, 3)
         if frames.frameMask is not None:
             # Where the 3D frame lands on the photo's own frame, the photo's pixels (reflections, edges) are the frame's colour
@@ -285,8 +311,9 @@ def shadeTexels(texels: TexelSet, vertexColors: np.ndarray, provenance: np.ndarr
         restWeight += viewWeight
     unseen = rest / restWeight[:, None]
     if vertexGroups is not None and classes is not None:
-        detail, stats = exemplarDetail(texels, vertexGroups, classes, camera, weight)
-        unseen = unseen + detail
+        detail, stats = exemplarDetail(texels, vertexGroups, classes, camera, weight, sigmaFraction=settings.detailScale)
+        texelGroup = np.einsum("nk,nkg->ng", texels.weights, np.eye(len(fillGroups))[vertexGroups[texels.corners]]).argmax(1)
+        unseen = unseen + detail * np.asarray(settings.detailGain, float)[texelGroup][:, None]
         if detailInfo is not None:
             detailInfo.update(stats)
     colors = weight[:, None] * photo + (1 - weight[:, None]) * unseen
@@ -299,10 +326,11 @@ def shadeTexels(texels: TexelSet, vertexColors: np.ndarray, provenance: np.ndarr
     if vertexGroups is not None:
         reliefTexels = np.zeros((texels.size, texels.size), bool)
         texelGroup = np.einsum("nk,nkg->ng", texels.weights, np.eye(len(fillGroups))[vertexGroups[texels.corners]]).argmax(1)
-        reliefTexels[texels.rows, texels.columns] = np.isin(texelGroup, [list(fillGroups).index("hair"), list(fillGroups).index("cloth")])
-        normalImage = strandNormalMap(image, reliefTexels, covered)
+        # Hair only: a dark suit's high-pass is mostly sensor noise and compression, which lit as relief reads as spots
+        reliefTexels[texels.rows, texels.columns] = texelGroup == list(fillGroups).index("hair")
+        normalImage = strandNormalMap(image, reliefTexels, covered, strength=settings.hairNormalStrength)
         if detailInfo is not None:
-            detailInfo["normalMap"] = {"groups": ["hair", "cloth"], "texels": int(reliefTexels.sum()), "source": "texture luminance high-pass (shading cue, not measured relief)"}
+            detailInfo["normalMap"] = {"groups": ["hair"], "strength": settings.hairNormalStrength, "texels": int(reliefTexels.sum()), "source": "texture luminance high-pass (shading cue, not measured relief)"}
     return BakedTexture(texels.vertexMap, texels.faces, texels.uvs, np.clip(image, 0, 255).astype(np.uint8), float((weight > 0.5).mean()), gain.tolist(), offset.tolist(), normalImage)
 
 
@@ -348,8 +376,10 @@ regionOnly = [3, 4, 5, 6, 7, 10, 11, 12, 15]
 # first takes the class that reaches it (hair, skin or clothing, interpolated the same way) and then that class's colours only,
 # so skin does not wash over the back of a head. Photo-derived but invented: the caller labels it as interpolated.
 def diffusePhotoColours(positions: np.ndarray, faces: np.ndarray, provenance: np.ndarray | None, camera: PhotoCamera, frames: FrameSplit | None = None,
-                        classes: np.ndarray | None = None, priorColours: np.ndarray | None = None, anchorFacing: float = 0.5) -> tuple[np.ndarray, dict]:
+                        classes: np.ndarray | None = None, priorColours: np.ndarray | None = None, anchorFacing: float = 0.5, settings: BakeSettings | None = None) -> tuple[np.ndarray, dict]:
     import scipy.sparse as sparse
+
+    settings = settings or BakeSettings()
 
     triangles = positions[faces]
     faceNormals = np.cross(triangles[:, 1] - triangles[:, 0], triangles[:, 2] - triangles[:, 0])
@@ -391,8 +421,13 @@ def diffusePhotoColours(positions: np.ndarray, faces: np.ndarray, provenance: np
     # Outside the face crop the photo still shows the body: count it as clothing
     group[vertexClass < 0] = list(fillGroups).index("cloth")
     # Classes hold even at grazing angles (hair along a head's outline), so every observed vertex labels; colours need square views
-    labelAnchors = observed & (vertexClass != 0)
+    labelAnchors = observed & (vertexClass != 0) & (facing > settings.labelFacing)
     oneHot = np.eye(len(fillGroups))[np.maximum(group, 0)] * (group >= 0)[:, None]
+    up = camera.up / np.linalg.norm(camera.up)
+    vertexHeight = positions @ up
+    clothIndex, skinIndex = list(fillGroups).index("cloth"), list(fillGroups).index("skin")
+    clothAnchors = labelAnchors & (group == clothIndex)
+    clothCeiling = np.percentile(vertexHeight[clothAnchors], 99) if clothAnchors.any() else np.inf
     if priorColours is None:
         votes = np.where(labelAnchors[:, None], oneHot, harmonicFill(laplacian, oneHot, labelAnchors))
     else:
@@ -403,31 +438,32 @@ def diffusePhotoColours(positions: np.ndarray, faces: np.ndarray, provenance: np
         toned = priorColours * gain + offset
         distance = ((toned[:, None, :] - np.where(np.isfinite(means), means, 1e6)[None]) ** 2).sum(-1)
         # Dark hair and a dark suit look alike: no clothing above the highest clothing the photo saw
-        up = camera.up / np.linalg.norm(camera.up)
-        clothAnchors = labelAnchors & (group == list(fillGroups).index("cloth"))
-        if clothAnchors.any():
-            distance[positions @ up > np.percentile(positions[clothAnchors] @ up, 99), list(fillGroups).index("cloth")] = np.inf
+        distance[vertexHeight > clothCeiling, clothIndex] = np.inf
         guess = np.eye(len(fillGroups))[np.argmin(distance, axis=1)]
         votes = np.where(labelAnchors[:, None], oneHot, guess)
     hairIndex = list(fillGroups).index("hair")
     hairAnchors = labelAnchors & (group == hairIndex)
-    hairRule = backOfHead(positions, camera, hairAnchors)
+    hairRule = backOfHead(positions, camera, hairAnchors, depthFraction=settings.hairDepth)
     if hairRule is not None:
         votes[hairRule & ~labelAnchors] = np.eye(len(fillGroups))[hairIndex]
         info["hairRuleVertices"] = int((hairRule & ~labelAnchors).sum())
         # And the converse: no hair below the lowest hair the photo saw (long hair lowers that floor itself). Black hair and a
         # black suit are the same colour, so colour alone would carry hair down the back
-        up = camera.up / np.linalg.norm(camera.up)
-        vertexHeight = positions @ up
         floor = np.percentile(vertexHeight[hairAnchors], 1) - 0.02 * np.ptp(vertexHeight)
         below = (vertexHeight < floor) & ~labelAnchors
         votes[below, hairIndex] = 0
+        # Between the collar and the hairline a head is neck, jaw and ears: skin, never the suit
         empty = below & (votes.sum(1) == 0)
-        votes[empty] = np.eye(len(fillGroups))[list(fillGroups).index("cloth")]
+        votes[empty] = np.eye(len(fillGroups))[np.where(vertexHeight[empty] > clothCeiling, skinIndex, clothIndex)]
         info["belowHairVertices"] = int(below.sum())
     walk = sparse.diags(1 / np.maximum(np.asarray(adjacency.sum(1)).ravel(), 1)) @ adjacency
-    for _ in range(60):
+    for _ in range(settings.blendRounds):
         votes = np.where(labelAnchors[:, None], oneHot, 0.5 * votes + 0.5 * (walk @ votes))
+    # Smoothing carries the suit up the neck; the collar line the photo saw stays its upper edge
+    aboveCollar = (vertexHeight > clothCeiling) & ~labelAnchors
+    votes[aboveCollar, clothIndex] = 0
+    bare = aboveCollar & (votes.sum(1) < 1e-6)
+    votes[bare] = np.eye(len(fillGroups))[skinIndex]
     colours = photo.copy()
     # Class fields blend by their smoothed votes, so borders between hair, skin and clothing are soft rather than cut
     reached = votes.argmax(1)
@@ -435,7 +471,7 @@ def diffusePhotoColours(positions: np.ndarray, faces: np.ndarray, provenance: np
     blended = np.zeros_like(photo)
     info["groups"] = {}
     # Colours come from well inside each class: at a hairline or collar the pixels mix two classes and would grey the fill
-    core = max(3, int(round(0.006 * max(height, width))))
+    core = max(3, int(round(settings.coreFraction * max(height, width))))
     for index, (name, ids) in enumerate(fillGroups.items()):
         classMask = (np.isin(classes, ids) | ((classes < 0) if name == "cloth" else False)).astype(np.uint8)
         interior = sampleImage(cv2.erode(classMask, np.ones((2 * core + 1, 2 * core + 1), np.uint8)).astype(np.float32), x, y).reshape(-1) > 0.99
@@ -516,7 +552,13 @@ def largestPatch(mask: np.ndarray, detailImage: np.ndarray, minSide: int = 24, m
         spread[~typical] = np.inf
         if not np.isfinite(spread).any():
             return None
-    row, column = np.unravel_index(np.argmin(spread), spread.shape)
+    # Of the even windows, the one whose detail strength is the class's median: the most even window is also the flattest, and
+    # the critic found unseen surface flatter than the photo with it (a beard-free cheek stood in for stubbled skin)
+    valid = np.isfinite(spread)
+    even = valid & (spread <= np.percentile(spread[valid], 50))
+    target = np.percentile(mean[valid], 50)
+    closeness = np.where(even, np.abs(mean - target), np.inf)
+    row, column = np.unravel_index(np.argmin(closeness), closeness.shape)
     return np.ascontiguousarray(detailImage[row - half:row + half, column - half:column + half])
 
 
@@ -536,7 +578,7 @@ def randomPhaseTile(patch: np.ndarray, seed: int = 0) -> np.ndarray:
 
 # The back half of the head, from the lowest hair the photo saw (about ear level) up, is hair: a generator's colours there
 # are often skin, and interpolating from a front view lets the face's skin flood round the head. None without seen hair.
-def backOfHead(positions: np.ndarray, camera: PhotoCamera, hairAnchors: np.ndarray, minAnchors: int = 50) -> np.ndarray | None:
+def backOfHead(positions: np.ndarray, camera: PhotoCamera, hairAnchors: np.ndarray, minAnchors: int = 50, depthFraction: float = 0.45) -> np.ndarray | None:
     if hairAnchors.sum() < minAnchors:
         return None
     up = camera.up / np.linalg.norm(camera.up)
@@ -544,7 +586,7 @@ def backOfHead(positions: np.ndarray, camera: PhotoCamera, hairAnchors: np.ndarr
     height, depth = positions @ up, positions @ forward
     head = height >= np.percentile(height[hairAnchors], 10)
     front, back = depth[head].min(), depth[head].max()
-    return head & (depth > front + 0.45 * (back - front))
+    return head & (depth > front + depthFraction * (back - front))
 
 
 def bakeTexture(positions: np.ndarray, faces: np.ndarray, vertexColors: np.ndarray, provenance: np.ndarray | None, camera: PhotoCamera, size: int = 2048) -> BakedTexture:
